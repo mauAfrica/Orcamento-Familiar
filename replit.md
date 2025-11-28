@@ -141,9 +141,31 @@ Preferred communication style: Simple, everyday language.
 
 ### Authentication & Session Management
 
-**Current State**: No authentication implemented (connect-pg-simple, express-session, passport dependencies present but unused)
+**Authentication Provider**: Replit Auth (OpenID Connect)
+- Uses openid-client library for OIDC implementation
+- Session storage via PostgreSQL (connect-pg-simple)
+- Session secret stored as environment variable (SESSION_SECRET)
 
-**Future Consideration**: Infrastructure exists for adding PostgreSQL-backed sessions and local auth strategy
+**Auth Flow**:
+1. Unauthenticated users see Landing page with login CTA
+2. `/api/login` initiates OIDC flow with Replit
+3. `/api/callback` handles OIDC callback and creates session
+4. `/api/logout` destroys session and redirects to home
+5. `/api/auth/user` returns current authenticated user info
+
+**Protected Routes**:
+- All `/api/*` endpoints (except auth endpoints) require authentication
+- Frontend uses `useAuth` hook to check authentication state
+- Unauthenticated API requests return 401 status
+
+**Session Configuration**:
+- PostgreSQL session store with automatic table creation
+- 7-day session TTL
+- Secure cookies in production, HTTP-only in development
+
+**Database Tables**:
+- `users` - Stores user profile info (id, email, firstName, lastName, profileImageUrl)
+- `sessions` - Managed by connect-pg-simple for session storage
 
 ## External Dependencies
 
