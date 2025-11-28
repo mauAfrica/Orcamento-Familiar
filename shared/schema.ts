@@ -14,6 +14,10 @@ export const sessions = pgTable(
   (table) => [index("IDX_session_expire").on(table.expire)],
 );
 
+// User roles
+export const userRoles = ["admin", "user", "guest"] as const;
+export type UserRole = typeof userRoles[number];
+
 // User storage table for Replit Auth
 export const users = pgTable("users", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -21,12 +25,21 @@ export const users = pgTable("users", {
   firstName: varchar("first_name"),
   lastName: varchar("last_name"),
   profileImageUrl: varchar("profile_image_url"),
+  role: varchar("role").notNull().default("guest").$type<UserRole>(),
+  isBlocked: integer("is_blocked").notNull().default(0),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
 
 export type UpsertUser = typeof users.$inferInsert;
 export type User = typeof users.$inferSelect;
+
+// Update user schema for admin management
+export const updateUserSchema = z.object({
+  role: z.enum(userRoles).optional(),
+  isBlocked: z.number().min(0).max(1).optional(),
+});
+export type UpdateUser = z.infer<typeof updateUserSchema>;
 
 // Entity types
 export const entityTypes = ["credor", "devedor"] as const;

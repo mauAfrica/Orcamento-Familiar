@@ -27,14 +27,20 @@ import {
   type BudgetWithDetails,
   type User,
   type UpsertUser,
+  type UpdateUser,
   type Account,
   type InsertAccount,
+  type UserRole,
 } from "@shared/schema";
 
 export interface IStorage {
   // Users (required for Replit Auth)
   getUser(id: string): Promise<User | undefined>;
   upsertUser(user: UpsertUser): Promise<User>;
+  getUsers(): Promise<User[]>;
+  updateUserRole(id: string, update: UpdateUser): Promise<User | undefined>;
+  getUserCount(): Promise<number>;
+  isFirstUser(): Promise<boolean>;
 
   // Categories
   getCategories(): Promise<Category[]>;
@@ -132,9 +138,13 @@ export class DatabaseStorage implements IStorage {
   }
 
   async upsertUser(userData: UpsertUser): Promise<User> {
+    // Check if this is the first user - they become admin
+    const isFirst = await this.isFirstUser();
+    const role = isFirst ? "admin" : (userData.role || "guest");
+    
     const [user] = await db
       .insert(users)
-      .values(userData)
+      .values({ ...userData, role: role as "admin" | "user" | "guest" })
       .onConflictDoUpdate({
         target: users.id,
         set: {
@@ -144,6 +154,37 @@ export class DatabaseStorage implements IStorage {
       })
       .returning();
     return user;
+  }
+
+  async getUsers(): Promise<User[]> {
+    return db.select().from(users).orderBy(users.createdAt);
+  }
+
+  async updateUserRole(id: string, update: UpdateUser): Promise<User | undefined> {
+    const updateData: Partial<User> = { updatedAt: new Date() };
+    if (update.role !== undefined) {
+      updateData.role = update.role;
+    }
+    if (update.isBlocked !== undefined) {
+      updateData.isBlocked = update.isBlocked;
+    }
+    
+    const [user] = await db
+      .update(users)
+      .set(updateData)
+      .where(eq(users.id, id))
+      .returning();
+    return user || undefined;
+  }
+
+  async getUserCount(): Promise<number> {
+    const result = await db.select().from(users);
+    return result.length;
+  }
+
+  async isFirstUser(): Promise<boolean> {
+    const count = await this.getUserCount();
+    return count === 0;
   }
 
   // Categories

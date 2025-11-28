@@ -48,11 +48,12 @@ import {
   Trash2,
   Building,
   UserPlus,
+  FolderPlus,
 } from "lucide-react";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import type { TransactionWithEntity, Entity, Account, Category, InsertEntity } from "@shared/schema";
+import type { TransactionWithEntity, Entity, Account, Category, InsertEntity, InsertCategory } from "@shared/schema";
 
 function TransactionRow({
   transaction,
@@ -144,6 +145,7 @@ function TransactionDialog({
   categories,
   onSave,
   onCreateEntity,
+  onCreateCategory,
   isPending,
 }: {
   open: boolean;
@@ -154,6 +156,7 @@ function TransactionDialog({
   categories: Category[];
   onSave: (data: any) => void;
   onCreateEntity: (data: InsertEntity) => Promise<Entity>;
+  onCreateCategory: (data: InsertCategory) => Promise<Category>;
   isPending: boolean;
 }) {
   const [date, setDate] = useState("");
@@ -168,6 +171,10 @@ function TransactionDialog({
   const [newEntityType, setNewEntityType] = useState<"credor" | "devedor">("credor");
   const [newEntityCategoryId, setNewEntityCategoryId] = useState<string>("");
   const [creatingEntity, setCreatingEntity] = useState(false);
+  const [showNewCategory, setShowNewCategory] = useState(false);
+  const [newCategoryName, setNewCategoryName] = useState("");
+  const [newCategoryColor, setNewCategoryColor] = useState("#6366f1");
+  const [creatingCategory, setCreatingCategory] = useState(false);
 
   const isEditing = !!transaction;
 
@@ -195,6 +202,9 @@ function TransactionDialog({
       setNewEntityName("");
       setNewEntityType("credor");
       setNewEntityCategoryId("");
+      setShowNewCategory(false);
+      setNewCategoryName("");
+      setNewCategoryColor("#6366f1");
     }
   }, [open, transaction, accounts]);
 
@@ -233,8 +243,55 @@ function TransactionDialog({
       setCreatingEntity(false);
     }
   };
+  
+  const handleCancelNewEntity = () => {
+    setShowNewEntity(false);
+    setNewEntityName("");
+    setNewEntityType("credor");
+    setNewEntityCategoryId("");
+  };
+
+  const handleCreateCategory = async () => {
+    if (!newCategoryName.trim()) return;
+    
+    setCreatingCategory(true);
+    try {
+      const newCategory = await onCreateCategory({
+        name: newCategoryName.trim(),
+        icon: "folder",
+        color: newCategoryColor,
+      });
+      setCategoryId(newCategory.id);
+      setShowNewCategory(false);
+      setNewCategoryName("");
+      setNewCategoryColor("#6366f1");
+    } catch (error) {
+      // Keep form visible on error so user can retry
+      // Error toast is shown by the mutation's onError callback
+    } finally {
+      setCreatingCategory(false);
+    }
+  };
+  
+  const handleCancelNewCategory = () => {
+    setShowNewCategory(false);
+    setNewCategoryName("");
+    setNewCategoryColor("#6366f1");
+  };
 
   const currencyOptions = ["AOA", "USD", "EUR", "GBP", "CHF", "BRL", "ZAR", "CNY", "JPY"];
+  
+  const colorOptions = [
+    { value: "#6366f1", label: "Índigo" },
+    { value: "#10b981", label: "Esmeralda" },
+    { value: "#f59e0b", label: "Âmbar" },
+    { value: "#ef4444", label: "Vermelho" },
+    { value: "#8b5cf6", label: "Violeta" },
+    { value: "#3b82f6", label: "Azul" },
+    { value: "#64748b", label: "Cinza" },
+    { value: "#ec4899", label: "Rosa" },
+    { value: "#71717a", label: "Zinco" },
+  ];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -329,7 +386,7 @@ function TransactionDialog({
                 type="button"
                 variant="ghost"
                 size="sm"
-                onClick={() => setShowNewEntity(!showNewEntity)}
+                onClick={showNewEntity ? handleCancelNewEntity : () => setShowNewEntity(true)}
                 data-testid="button-toggle-new-entity"
               >
                 <UserPlus className="h-4 w-4 mr-1" />
@@ -413,20 +470,93 @@ function TransactionDialog({
           </div>
 
           <div className="space-y-2">
-            <Label>Categoria</Label>
-            <Select value={categoryId || "none"} onValueChange={(v) => setCategoryId(v === "none" ? "" : v)}>
-              <SelectTrigger data-testid="select-transaction-category">
-                <SelectValue placeholder="Selecione categoria (opcional)" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="none">Sem categoria</SelectItem>
-                {categories.map((cat) => (
-                  <SelectItem key={cat.id} value={cat.id}>
-                    {cat.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <div className="flex items-center justify-between">
+              <Label>Categoria</Label>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={showNewCategory ? handleCancelNewCategory : () => setShowNewCategory(true)}
+                data-testid="button-toggle-new-category"
+              >
+                <FolderPlus className="h-4 w-4 mr-1" />
+                {showNewCategory ? "Cancelar" : "Nova"}
+              </Button>
+            </div>
+            
+            {showNewCategory ? (
+              <div className="space-y-3 p-3 border rounded-md bg-muted/30">
+                <div className="space-y-2">
+                  <Label htmlFor="newCategoryName">Nome da Categoria</Label>
+                  <Input
+                    id="newCategoryName"
+                    value={newCategoryName}
+                    onChange={(e) => setNewCategoryName(e.target.value)}
+                    placeholder="Ex: Alimentação"
+                    data-testid="input-new-category-name"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Cor</Label>
+                  <Select value={newCategoryColor} onValueChange={setNewCategoryColor}>
+                    <SelectTrigger data-testid="select-new-category-color">
+                      <SelectValue>
+                        <div className="flex items-center gap-2">
+                          <div 
+                            className="w-4 h-4 rounded-full" 
+                            style={{ backgroundColor: newCategoryColor }}
+                          />
+                          {colorOptions.find(c => c.value === newCategoryColor)?.label}
+                        </div>
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {colorOptions.map((color) => (
+                        <SelectItem key={color.value} value={color.value}>
+                          <div className="flex items-center gap-2">
+                            <div 
+                              className="w-4 h-4 rounded-full" 
+                              style={{ backgroundColor: color.value }}
+                            />
+                            {color.label}
+                          </div>
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleCreateCategory}
+                  disabled={!newCategoryName.trim() || creatingCategory}
+                  className="w-full"
+                  data-testid="button-create-category"
+                >
+                  {creatingCategory ? "A criar..." : "Criar Categoria"}
+                </Button>
+              </div>
+            ) : (
+              <Select value={categoryId || "none"} onValueChange={(v) => setCategoryId(v === "none" ? "" : v)}>
+                <SelectTrigger data-testid="select-transaction-category">
+                  <SelectValue placeholder="Selecione categoria (opcional)" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Sem categoria</SelectItem>
+                  {categories.map((cat) => (
+                    <SelectItem key={cat.id} value={cat.id}>
+                      <div className="flex items-center gap-2">
+                        <div 
+                          className="w-3 h-3 rounded-full" 
+                          style={{ backgroundColor: cat.color }}
+                        />
+                        {cat.name}
+                      </div>
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            )}
           </div>
         </div>
 
@@ -562,6 +692,27 @@ export default function Transactions() {
     },
   });
 
+  const createCategoryMutation = useMutation({
+    mutationFn: async (data: InsertCategory) => {
+      const response = await apiRequest("POST", "/api/categories", data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/categories"] });
+      toast({
+        title: "Categoria criada",
+        description: "A nova categoria foi criada com sucesso.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Erro",
+        description: "Não foi possível criar a categoria.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleCreate = () => {
     setSelectedTransaction(null);
     setDialogOpen(true);
@@ -593,6 +744,10 @@ export default function Transactions() {
 
   const handleCreateEntity = async (data: InsertEntity): Promise<Entity> => {
     return createEntityMutation.mutateAsync(data);
+  };
+
+  const handleCreateCategory = async (data: InsertCategory): Promise<Category> => {
+    return createCategoryMutation.mutateAsync(data);
   };
 
   const filteredTransactions = transactions?.filter((t) => {
@@ -731,6 +886,7 @@ export default function Transactions() {
         categories={categories || []}
         onSave={handleSave}
         onCreateEntity={handleCreateEntity}
+        onCreateCategory={handleCreateCategory}
         isPending={createMutation.isPending || updateMutation.isPending}
       />
 

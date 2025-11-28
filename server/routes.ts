@@ -1,9 +1,50 @@
-import type { Express } from "express";
+import type { Express, Request, Response, NextFunction } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertEntitySchema, insertCategorySchema, insertBudgetSchema, insertAccountSchema, insertTransactionSchema } from "@shared/schema";
+import { insertEntitySchema, insertCategorySchema, insertBudgetSchema, insertAccountSchema, insertTransactionSchema, updateUserSchema, type UserRole } from "@shared/schema";
 import { z } from "zod";
 import { setupAuth, isAuthenticated } from "./replitAuth";
+
+// Role-based authorization middleware
+const requireRole = (...allowedRoles: UserRole[]) => {
+  return async (req: any, res: Response, next: NextFunction) => {
+    try {
+      const userId = req.user?.claims?.sub;
+      if (!userId) {
+        return res.status(401).json({ message: "Não autenticado" });
+      }
+
+      const user = await storage.getUser(userId);
+      if (!user) {
+        return res.status(401).json({ message: "Utilizador não encontrado" });
+      }
+
+      if (user.isBlocked) {
+        return res.status(403).json({ message: "Utilizador bloqueado" });
+      }
+
+      if (!allowedRoles.includes(user.role as UserRole)) {
+        return res.status(403).json({ message: "Sem permissão para esta ação" });
+      }
+
+      // Attach user to request for later use
+      req.dbUser = user;
+      next();
+    } catch (error) {
+      console.error("Error checking role:", error);
+      res.status(500).json({ message: "Erro ao verificar permissões" });
+    }
+  };
+};
+
+// Middleware for view-only access (all roles can view)
+const canView = requireRole("admin", "user", "guest");
+
+// Middleware for edit access (admin and user can edit)
+const canEdit = requireRole("admin", "user");
+
+// Middleware for admin-only access
+const isAdmin = requireRole("admin");
 
 export async function registerRoutes(
   httpServer: Server,
@@ -30,10 +71,53 @@ export async function registerRoutes(
     }
   });
 
+  // ==================== USER MANAGEMENT (Admin Only) ====================
+
+  // Get all users
+  app.get("/api/users", isAuthenticated, isAdmin, async (_req, res) => {
+    try {
+      const users = await storage.getUsers();
+      res.json(users);
+    } catch (error) {
+      console.error("Error fetching users:", error);
+      res.status(500).json({ error: "Falha ao obter utilizadores" });
+    }
+  });
+
+  // Update user role or block status
+  app.patch("/api/users/:id", isAuthenticated, isAdmin, async (req: any, res) => {
+    try {
+      const validation = updateUserSchema.safeParse(req.body);
+      if (!validation.success) {
+        return res.status(400).json({
+          error: "Dados inválidos",
+          details: validation.error.errors,
+        });
+      }
+
+      // Prevent admin from modifying their own role
+      const currentUserId = req.user.claims.sub;
+      if (req.params.id === currentUserId && validation.data.role) {
+        return res.status(400).json({
+          error: "Não pode alterar o seu próprio nível de acesso",
+        });
+      }
+
+      const user = await storage.updateUserRole(req.params.id, validation.data);
+      if (!user) {
+        return res.status(404).json({ error: "Utilizador não encontrado" });
+      }
+      res.json(user);
+    } catch (error) {
+      console.error("Error updating user:", error);
+      res.status(500).json({ error: "Falha ao atualizar utilizador" });
+    }
+  });
+
   // ==================== CATEGORIES ====================
 
-  // Get all categories
-  app.get("/api/categories", isAuthenticated, async (_req, res) => {
+  // Get all categories (all roles can view)
+  app.get("/api/categories", isAuthenticated, canView, async (_req, res) => {
     try {
       const categories = await storage.getCategories();
       res.json(categories);
@@ -43,8 +127,8 @@ export async function registerRoutes(
     }
   });
 
-  // Get single category
-  app.get("/api/categories/:id", isAuthenticated, async (req, res) => {
+  // Get single category (all roles can view)
+  app.get("/api/categories/:id", isAuthenticated, canView, async (req, res) => {
     try {
       const category = await storage.getCategory(req.params.id);
       if (!category) {
@@ -57,8 +141,8 @@ export async function registerRoutes(
     }
   });
 
-  // Create category
-  app.post("/api/categories", isAuthenticated, async (req, res) => {
+  // Create category (admin and user can create)
+  app.post("/api/categories", isAuthenticated, canEdit, async (req, res) => {
     try {
       const validation = insertCategorySchema.safeParse(req.body);
       if (!validation.success) {
@@ -76,8 +160,8 @@ export async function registerRoutes(
     }
   });
 
-  // Update category
-  app.patch("/api/categories/:id", isAuthenticated, async (req, res) => {
+  // Update category (admin and user can update)
+  app.patch("/api/categories/:id", isAuthenticated, canEdit, async (req, res) => {
     try {
       const validation = insertCategorySchema.safeParse(req.body);
       if (!validation.success) {
@@ -98,8 +182,8 @@ export async function registerRoutes(
     }
   });
 
-  // Delete category
-  app.delete("/api/categories/:id", isAuthenticated, async (req, res) => {
+  // Delete category (admin and user can delete)
+  app.delete("/api/categories/:id", isAuthenticated, canEdit, async (req, res) => {
     try {
       const deleted = await storage.deleteCategory(req.params.id);
       if (!deleted) {
@@ -114,8 +198,8 @@ export async function registerRoutes(
 
   // ==================== ACCOUNTS ====================
 
-  // Get all accounts
-  app.get("/api/accounts", isAuthenticated, async (_req, res) => {
+  // Get all accounts (all roles can view)
+  app.get("/api/accounts", isAuthenticated, canView, async (_req, res) => {
     try {
       const accounts = await storage.getAccounts();
       res.json(accounts);
@@ -125,8 +209,8 @@ export async function registerRoutes(
     }
   });
 
-  // Get single account
-  app.get("/api/accounts/:id", isAuthenticated, async (req, res) => {
+  // Get single account (all roles can view)
+  app.get("/api/accounts/:id", isAuthenticated, canView, async (req, res) => {
     try {
       const account = await storage.getAccount(req.params.id);
       if (!account) {
@@ -139,8 +223,8 @@ export async function registerRoutes(
     }
   });
 
-  // Create account
-  app.post("/api/accounts", isAuthenticated, async (req, res) => {
+  // Create account (admin and user can create)
+  app.post("/api/accounts", isAuthenticated, canEdit, async (req, res) => {
     try {
       const validation = insertAccountSchema.safeParse(req.body);
       if (!validation.success) {
@@ -158,8 +242,8 @@ export async function registerRoutes(
     }
   });
 
-  // Update account
-  app.patch("/api/accounts/:id", isAuthenticated, async (req, res) => {
+  // Update account (admin and user can update)
+  app.patch("/api/accounts/:id", isAuthenticated, canEdit, async (req, res) => {
     try {
       const validation = insertAccountSchema.safeParse(req.body);
       if (!validation.success) {
@@ -180,8 +264,8 @@ export async function registerRoutes(
     }
   });
 
-  // Delete account
-  app.delete("/api/accounts/:id", isAuthenticated, async (req, res) => {
+  // Delete account (admin and user can delete)
+  app.delete("/api/accounts/:id", isAuthenticated, canEdit, async (req, res) => {
     try {
       const deleted = await storage.deleteAccount(req.params.id);
       if (!deleted) {
@@ -196,8 +280,8 @@ export async function registerRoutes(
 
   // ==================== ENTITIES ====================
 
-  // Get all entities
-  app.get("/api/entities", isAuthenticated, async (_req, res) => {
+  // Get all entities (all roles can view)
+  app.get("/api/entities", isAuthenticated, canView, async (_req, res) => {
     try {
       const entities = await storage.getEntities();
       res.json(entities);
@@ -207,8 +291,8 @@ export async function registerRoutes(
     }
   });
 
-  // Get single entity
-  app.get("/api/entities/:id", isAuthenticated, async (req, res) => {
+  // Get single entity (all roles can view)
+  app.get("/api/entities/:id", isAuthenticated, canView, async (req, res) => {
     try {
       const entity = await storage.getEntity(req.params.id);
       if (!entity) {
@@ -221,8 +305,8 @@ export async function registerRoutes(
     }
   });
 
-  // Create entity
-  app.post("/api/entities", isAuthenticated, async (req, res) => {
+  // Create entity (admin and user can create)
+  app.post("/api/entities", isAuthenticated, canEdit, async (req, res) => {
     try {
       const validation = insertEntitySchema.safeParse(req.body);
       if (!validation.success) {
@@ -240,8 +324,8 @@ export async function registerRoutes(
     }
   });
 
-  // Update entity
-  app.patch("/api/entities/:id", isAuthenticated, async (req, res) => {
+  // Update entity (admin and user can update)
+  app.patch("/api/entities/:id", isAuthenticated, canEdit, async (req, res) => {
     try {
       const validation = insertEntitySchema.safeParse(req.body);
       if (!validation.success) {
@@ -262,8 +346,8 @@ export async function registerRoutes(
     }
   });
 
-  // Delete entity
-  app.delete("/api/entities/:id", isAuthenticated, async (req, res) => {
+  // Delete entity (admin and user can delete)
+  app.delete("/api/entities/:id", isAuthenticated, canEdit, async (req, res) => {
     try {
       const deleted = await storage.deleteEntity(req.params.id);
       if (!deleted) {
@@ -278,8 +362,8 @@ export async function registerRoutes(
 
   // ==================== TRANSACTIONS ====================
 
-  // Get all transactions
-  app.get("/api/transactions", isAuthenticated, async (_req, res) => {
+  // Get all transactions (all roles can view)
+  app.get("/api/transactions", isAuthenticated, canView, async (_req, res) => {
     try {
       const transactions = await storage.getTransactions();
       res.json(transactions);
@@ -289,8 +373,8 @@ export async function registerRoutes(
     }
   });
 
-  // Get single transaction
-  app.get("/api/transactions/:id", isAuthenticated, async (req, res) => {
+  // Get single transaction (all roles can view)
+  app.get("/api/transactions/:id", isAuthenticated, canView, async (req, res) => {
     try {
       const transaction = await storage.getTransaction(req.params.id);
       if (!transaction) {
@@ -303,8 +387,8 @@ export async function registerRoutes(
     }
   });
 
-  // Create single transaction (manual entry)
-  app.post("/api/transactions", isAuthenticated, async (req, res) => {
+  // Create single transaction (manual entry) (admin and user can create)
+  app.post("/api/transactions", isAuthenticated, canEdit, async (req, res) => {
     try {
       const validation = insertTransactionSchema.safeParse(req.body);
       if (!validation.success) {
@@ -322,8 +406,8 @@ export async function registerRoutes(
     }
   });
 
-  // Update transaction
-  app.patch("/api/transactions/:id", isAuthenticated, async (req, res) => {
+  // Update transaction (admin and user can update)
+  app.patch("/api/transactions/:id", isAuthenticated, canEdit, async (req, res) => {
     try {
       const updateSchema = z.object({
         date: z.string().optional(),
@@ -355,8 +439,8 @@ export async function registerRoutes(
     }
   });
 
-  // Delete transaction
-  app.delete("/api/transactions/:id", isAuthenticated, async (req, res) => {
+  // Delete transaction (admin and user can delete)
+  app.delete("/api/transactions/:id", isAuthenticated, canEdit, async (req, res) => {
     try {
       const deleted = await storage.deleteTransaction(req.params.id);
       if (!deleted) {
@@ -369,8 +453,8 @@ export async function registerRoutes(
     }
   });
 
-  // Bulk import transactions
-  app.post("/api/transactions/bulk", isAuthenticated, async (req, res) => {
+  // Bulk import transactions (admin and user can import)
+  app.post("/api/transactions/bulk", isAuthenticated, canEdit, async (req, res) => {
     try {
       const schema = z.object({
         transactions: z.array(
@@ -429,8 +513,8 @@ export async function registerRoutes(
     }
   });
 
-  // Assign entity to transaction
-  app.patch("/api/transactions/:id/assign", isAuthenticated, async (req, res) => {
+  // Assign entity to transaction (admin and user can assign)
+  app.patch("/api/transactions/:id/assign", isAuthenticated, canEdit, async (req, res) => {
     try {
       const schema = z.object({
         entityId: z.string(),
@@ -460,8 +544,8 @@ export async function registerRoutes(
     }
   });
 
-  // Assign category to transaction
-  app.patch("/api/transactions/:id/category", isAuthenticated, async (req, res) => {
+  // Assign category to transaction (admin and user can assign)
+  app.patch("/api/transactions/:id/category", isAuthenticated, canEdit, async (req, res) => {
     try {
       const schema = z.object({
         categoryId: z.string(),
@@ -493,8 +577,8 @@ export async function registerRoutes(
 
   // ==================== STATS ====================
 
-  // Get dashboard stats
-  app.get("/api/stats", isAuthenticated, async (_req, res) => {
+  // Get dashboard stats (all roles can view)
+  app.get("/api/stats", isAuthenticated, canView, async (_req, res) => {
     try {
       const stats = await storage.getDashboardStats();
       res.json(stats);
@@ -504,8 +588,8 @@ export async function registerRoutes(
     }
   });
 
-  // Get monthly summary
-  app.get("/api/stats/monthly", isAuthenticated, async (_req, res) => {
+  // Get monthly summary (all roles can view)
+  app.get("/api/stats/monthly", isAuthenticated, canView, async (_req, res) => {
     try {
       const summary = await storage.getMonthlySummary();
       res.json(summary);
@@ -515,8 +599,8 @@ export async function registerRoutes(
     }
   });
 
-  // Get entity summary
-  app.get("/api/stats/entities", isAuthenticated, async (_req, res) => {
+  // Get entity summary (all roles can view)
+  app.get("/api/stats/entities", isAuthenticated, canView, async (_req, res) => {
     try {
       const summary = await storage.getEntitySummary();
       res.json(summary);
@@ -526,8 +610,8 @@ export async function registerRoutes(
     }
   });
 
-  // Get category summary
-  app.get("/api/stats/categories", isAuthenticated, async (_req, res) => {
+  // Get category summary (all roles can view)
+  app.get("/api/stats/categories", isAuthenticated, canView, async (_req, res) => {
     try {
       const summary = await storage.getCategorySummary();
       res.json(summary);
@@ -539,8 +623,8 @@ export async function registerRoutes(
 
   // ==================== BUDGETS ====================
 
-  // Get budgets for a specific month
-  app.get("/api/budgets", isAuthenticated, async (req, res) => {
+  // Get budgets for a specific month (all roles can view)
+  app.get("/api/budgets", isAuthenticated, canView, async (req, res) => {
     try {
       const now = new Date();
       const year = parseInt(req.query.year as string) || now.getFullYear();
@@ -554,8 +638,8 @@ export async function registerRoutes(
     }
   });
 
-  // Get single budget
-  app.get("/api/budgets/:id", isAuthenticated, async (req, res) => {
+  // Get single budget (all roles can view)
+  app.get("/api/budgets/:id", isAuthenticated, canView, async (req, res) => {
     try {
       const budget = await storage.getBudget(req.params.id);
       if (!budget) {
@@ -568,8 +652,8 @@ export async function registerRoutes(
     }
   });
 
-  // Create budget
-  app.post("/api/budgets", isAuthenticated, async (req, res) => {
+  // Create budget (admin and user can create)
+  app.post("/api/budgets", isAuthenticated, canEdit, async (req, res) => {
     try {
       const validation = insertBudgetSchema.safeParse(req.body);
       if (!validation.success) {
@@ -600,8 +684,8 @@ export async function registerRoutes(
     }
   });
 
-  // Update budget
-  app.patch("/api/budgets/:id", isAuthenticated, async (req, res) => {
+  // Update budget (admin and user can update)
+  app.patch("/api/budgets/:id", isAuthenticated, canEdit, async (req, res) => {
     try {
       const validation = insertBudgetSchema.safeParse(req.body);
       if (!validation.success) {
@@ -622,8 +706,8 @@ export async function registerRoutes(
     }
   });
 
-  // Delete budget
-  app.delete("/api/budgets/:id", isAuthenticated, async (req, res) => {
+  // Delete budget (admin and user can delete)
+  app.delete("/api/budgets/:id", isAuthenticated, canEdit, async (req, res) => {
     try {
       const deleted = await storage.deleteBudget(req.params.id);
       if (!deleted) {
