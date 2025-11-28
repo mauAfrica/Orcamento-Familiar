@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertEntitySchema, insertCategorySchema } from "@shared/schema";
+import { insertEntitySchema, insertCategorySchema, insertBudgetSchema } from "@shared/schema";
 import { z } from "zod";
 
 export async function registerRoutes(
@@ -349,6 +349,105 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error fetching category summary:", error);
       res.status(500).json({ error: "Failed to fetch category summary" });
+    }
+  });
+
+  // ==================== BUDGETS ====================
+
+  // Get budgets for a specific month
+  app.get("/api/budgets", async (req, res) => {
+    try {
+      const now = new Date();
+      const year = parseInt(req.query.year as string) || now.getFullYear();
+      const month = parseInt(req.query.month as string) || now.getMonth() + 1;
+
+      const budgets = await storage.getBudgets(year, month);
+      res.json(budgets);
+    } catch (error) {
+      console.error("Error fetching budgets:", error);
+      res.status(500).json({ error: "Failed to fetch budgets" });
+    }
+  });
+
+  // Get single budget
+  app.get("/api/budgets/:id", async (req, res) => {
+    try {
+      const budget = await storage.getBudget(req.params.id);
+      if (!budget) {
+        return res.status(404).json({ error: "Budget not found" });
+      }
+      res.json(budget);
+    } catch (error) {
+      console.error("Error fetching budget:", error);
+      res.status(500).json({ error: "Failed to fetch budget" });
+    }
+  });
+
+  // Create budget
+  app.post("/api/budgets", async (req, res) => {
+    try {
+      const validation = insertBudgetSchema.safeParse(req.body);
+      if (!validation.success) {
+        return res.status(400).json({
+          error: "Invalid budget data",
+          details: validation.error.errors,
+        });
+      }
+
+      // Check if budget already exists for this category/month
+      const existing = await storage.getBudgetByCategoryAndMonth(
+        validation.data.categoryId,
+        validation.data.year,
+        validation.data.month
+      );
+
+      if (existing) {
+        // Update existing budget instead
+        const updated = await storage.updateBudget(existing.id, validation.data);
+        return res.json(updated);
+      }
+
+      const budget = await storage.createBudget(validation.data);
+      res.status(201).json(budget);
+    } catch (error) {
+      console.error("Error creating budget:", error);
+      res.status(500).json({ error: "Failed to create budget" });
+    }
+  });
+
+  // Update budget
+  app.patch("/api/budgets/:id", async (req, res) => {
+    try {
+      const validation = insertBudgetSchema.safeParse(req.body);
+      if (!validation.success) {
+        return res.status(400).json({
+          error: "Invalid budget data",
+          details: validation.error.errors,
+        });
+      }
+
+      const budget = await storage.updateBudget(req.params.id, validation.data);
+      if (!budget) {
+        return res.status(404).json({ error: "Budget not found" });
+      }
+      res.json(budget);
+    } catch (error) {
+      console.error("Error updating budget:", error);
+      res.status(500).json({ error: "Failed to update budget" });
+    }
+  });
+
+  // Delete budget
+  app.delete("/api/budgets/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteBudget(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Budget not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting budget:", error);
+      res.status(500).json({ error: "Failed to delete budget" });
     }
   });
 

@@ -1,10 +1,11 @@
 import { randomUUID } from "crypto";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, and } from "drizzle-orm";
 import { db } from "./db";
 import {
   entities,
   transactions,
   categories,
+  budgets,
   defaultCategories,
   type Entity,
   type InsertEntity,
@@ -18,6 +19,9 @@ import {
   type InsertCategory,
   type CategorySummary,
   type EntityWithCategory,
+  type Budget,
+  type InsertBudget,
+  type BudgetWithDetails,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -44,11 +48,20 @@ export interface IStorage {
   assignEntityToTransaction(transactionId: string, entityId: string): Promise<Transaction | undefined>;
   assignCategoryToTransaction(transactionId: string, categoryId: string): Promise<Transaction | undefined>;
 
+  // Budgets
+  getBudgets(year: number, month: number): Promise<BudgetWithDetails[]>;
+  getBudget(id: string): Promise<Budget | undefined>;
+  createBudget(budget: InsertBudget): Promise<Budget>;
+  updateBudget(id: string, budget: InsertBudget): Promise<Budget | undefined>;
+  deleteBudget(id: string): Promise<boolean>;
+  getBudgetByCategoryAndMonth(categoryId: string, year: number, month: number): Promise<Budget | undefined>;
+
   // Stats
   getDashboardStats(): Promise<DashboardStats>;
   getMonthlySummary(): Promise<MonthlySummary[]>;
   getEntitySummary(): Promise<EntitySummary[]>;
   getCategorySummary(): Promise<CategorySummary[]>;
+  getCategorySpendingForMonth(year: number, month: number): Promise<Map<string, number>>;
 
   // Pattern matching
   findEntityByPattern(description: string): Promise<Entity | undefined>;
@@ -62,6 +75,33 @@ export class DatabaseStorage implements IStorage {
       .replace(/[\u0300-\u036f]/g, "")
       .replace(/\s+/g, " ")
       .trim();
+  }
+
+  private parseDate(dateStr: string): Date | null {
+    if (!dateStr) return null;
+
+    // Try ISO format first (YYYY-MM-DD)
+    let date = new Date(dateStr);
+    if (!isNaN(date.getTime())) return date;
+
+    // Try Portuguese format DD/MM/YYYY or DD-MM-YYYY
+    const ptMatch = dateStr.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (ptMatch) {
+      const [, day, month, year] = ptMatch;
+      date = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
+      if (!isNaN(date.getTime())) return date;
+    }
+
+    // Try DD/MM/YY format
+    const shortYearMatch = dateStr.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2})$/);
+    if (shortYearMatch) {
+      const [, day, month, shortYear] = shortYearMatch;
+      const year = parseInt(shortYear) + 2000; // Assume 20xx
+      date = new Date(year, parseInt(month) - 1, parseInt(day));
+      if (!isNaN(date.getTime())) return date;
+    }
+
+    return null;
   }
 
   // Categories
@@ -291,8 +331,8 @@ export class DatabaseStorage implements IStorage {
     const monthlyData = new Map<string, { income: number; expenses: number }>();
 
     for (const tx of allTransactions) {
-      const date = new Date(tx.date);
-      if (isNaN(date.getTime())) continue;
+      const date = this.parseDate(tx.date);
+      if (!date) continue;
 
       const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
       const existing = monthlyData.get(monthKey) || { income: 0, expenses: 0 };
@@ -374,6 +414,100 @@ export class DatabaseStorage implements IStorage {
         };
       })
       .sort((a, b) => a.total - b.total);
+  }
+
+  async getCategorySpendingForMonth(year: number, month: number): Promise<Map<string, number>> {
+    const allTransactions = await db.select().from(transactions);
+    const spending = new Map<string, number>();
+
+    for (const tx of allTransactions) {
+      if (!tx.categoryId || tx.amount >= 0) continue;
+
+      const date = this.parseDate(tx.date);
+      if (!date) continue;
+      if (date.getFullYear() !== year || date.getMonth() + 1 !== month) continue;
+
+      const existing = spending.get(tx.categoryId) || 0;
+      spending.set(tx.categoryId, existing + Math.abs(tx.amount));
+    }
+
+    return spending;
+  }
+
+  // Budgets
+  async getBudgets(year: number, month: number): Promise<BudgetWithDetails[]> {
+    const allBudgets = await db
+      .select()
+      .from(budgets)
+      .where(and(eq(budgets.year, year), eq(budgets.month, month)));
+
+    const allCategories = await db.select().from(categories);
+    const categoryMap = new Map(allCategories.map(c => [c.id, c]));
+
+    const spending = await this.getCategorySpendingForMonth(year, month);
+
+    return allBudgets.map(budget => {
+      const category = categoryMap.get(budget.categoryId);
+      const spent = spending.get(budget.categoryId) || 0;
+      const remaining = budget.amount - spent;
+      const percentage = budget.amount > 0 ? (spent / budget.amount) * 100 : 0;
+
+      return {
+        id: budget.id,
+        categoryId: budget.categoryId,
+        categoryName: category?.name || "Sem Categoria",
+        categoryColor: category?.color || "#71717a",
+        categoryIcon: category?.icon || "folder",
+        year: budget.year,
+        month: budget.month,
+        amount: budget.amount,
+        spent,
+        remaining,
+        percentage: Math.min(percentage, 100),
+      };
+    });
+  }
+
+  async getBudget(id: string): Promise<Budget | undefined> {
+    const [budget] = await db.select().from(budgets).where(eq(budgets.id, id));
+    return budget || undefined;
+  }
+
+  async createBudget(insertBudget: InsertBudget): Promise<Budget> {
+    const id = randomUUID();
+    const [budget] = await db
+      .insert(budgets)
+      .values({ ...insertBudget, id })
+      .returning();
+    return budget;
+  }
+
+  async updateBudget(id: string, insertBudget: InsertBudget): Promise<Budget | undefined> {
+    const [budget] = await db
+      .update(budgets)
+      .set(insertBudget)
+      .where(eq(budgets.id, id))
+      .returning();
+    return budget || undefined;
+  }
+
+  async deleteBudget(id: string): Promise<boolean> {
+    const result = await db.delete(budgets).where(eq(budgets.id, id)).returning();
+    return result.length > 0;
+  }
+
+  async getBudgetByCategoryAndMonth(categoryId: string, year: number, month: number): Promise<Budget | undefined> {
+    const [budget] = await db
+      .select()
+      .from(budgets)
+      .where(
+        and(
+          eq(budgets.categoryId, categoryId),
+          eq(budgets.year, year),
+          eq(budgets.month, month)
+        )
+      );
+    return budget || undefined;
   }
 
   // Pattern matching

@@ -1,4 +1,4 @@
-import { pgTable, text, varchar, real } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, real, integer } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -100,6 +100,34 @@ export interface CategorySummary {
   categoryIcon: string;
   total: number;
   count: number;
+}
+
+// Monthly budgets table
+export const budgets = pgTable("budgets", {
+  id: varchar("id").primaryKey(),
+  categoryId: varchar("category_id").notNull(),
+  year: integer("year").notNull(),
+  month: integer("month").notNull(),
+  amount: real("amount").notNull(),
+});
+
+export const insertBudgetSchema = createInsertSchema(budgets).omit({ id: true });
+export type InsertBudget = z.infer<typeof insertBudgetSchema>;
+export type Budget = typeof budgets.$inferSelect;
+
+// Budget with category info and spending for frontend
+export interface BudgetWithDetails {
+  id: string;
+  categoryId: string;
+  categoryName: string;
+  categoryColor: string;
+  categoryIcon: string;
+  year: number;
+  month: number;
+  amount: number;
+  spent: number;
+  remaining: number;
+  percentage: number;
 }
 
 // Default categories for Portuguese usage
