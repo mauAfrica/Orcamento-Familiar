@@ -291,12 +291,12 @@ function TransactionDialog({
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label>Conta</Label>
-              <Select value={accountId} onValueChange={setAccountId}>
+              <Select value={accountId || "none"} onValueChange={(v) => setAccountId(v === "none" ? "" : v)}>
                 <SelectTrigger data-testid="select-transaction-account">
                   <SelectValue placeholder="Selecione conta" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Sem conta</SelectItem>
+                  <SelectItem value="none">Sem conta</SelectItem>
                   {accounts.map((account) => (
                     <SelectItem key={account.id} value={account.id}>
                       {account.name} ({account.currency})
@@ -364,12 +364,12 @@ function TransactionDialog({
                   </div>
                   <div className="space-y-2">
                     <Label>Categoria</Label>
-                    <Select value={newEntityCategoryId} onValueChange={setNewEntityCategoryId}>
+                    <Select value={newEntityCategoryId || "none"} onValueChange={(v) => setNewEntityCategoryId(v === "none" ? "" : v)}>
                       <SelectTrigger data-testid="select-new-entity-category">
                         <SelectValue placeholder="Opcional" />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="">Sem categoria</SelectItem>
+                        <SelectItem value="none">Sem categoria</SelectItem>
                         {categories.map((cat) => (
                           <SelectItem key={cat.id} value={cat.id}>
                             {cat.name}
@@ -391,12 +391,12 @@ function TransactionDialog({
                 </Button>
               </div>
             ) : (
-              <Select value={entityId} onValueChange={setEntityId}>
+              <Select value={entityId || "none"} onValueChange={(v) => setEntityId(v === "none" ? "" : v)}>
                 <SelectTrigger data-testid="select-transaction-entity">
                   <SelectValue placeholder="Selecione entidade (opcional)" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="">Sem entidade</SelectItem>
+                  <SelectItem value="none">Sem entidade</SelectItem>
                   {entities.map((entity) => (
                     <SelectItem key={entity.id} value={entity.id}>
                       <div className="flex items-center gap-2">
@@ -414,12 +414,12 @@ function TransactionDialog({
 
           <div className="space-y-2">
             <Label>Categoria</Label>
-            <Select value={categoryId} onValueChange={setCategoryId}>
+            <Select value={categoryId || "none"} onValueChange={(v) => setCategoryId(v === "none" ? "" : v)}>
               <SelectTrigger data-testid="select-transaction-category">
                 <SelectValue placeholder="Selecione categoria (opcional)" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">Sem categoria</SelectItem>
+                <SelectItem value="none">Sem categoria</SelectItem>
                 {categories.map((cat) => (
                   <SelectItem key={cat.id} value={cat.id}>
                     {cat.name}
