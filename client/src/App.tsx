@@ -12,6 +12,7 @@ import Transactions from "@/pages/transactions";
 import Entities from "@/pages/entities";
 import Categories from "@/pages/categories";
 import Budgets from "@/pages/budgets";
+import Reports from "@/pages/reports";
 import UploadPage from "@/pages/upload";
 import NotFound from "@/pages/not-found";
 
@@ -23,6 +24,7 @@ function Router() {
       <Route path="/entidades" component={Entities} />
       <Route path="/categorias" component={Categories} />
       <Route path="/orcamentos" component={Budgets} />
+      <Route path="/relatorios" component={Reports} />
       <Route path="/carregar" component={UploadPage} />
       <Route component={NotFound} />
     </Switch>

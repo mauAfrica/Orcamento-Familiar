@@ -2,15 +2,23 @@
 
 ## Overview
 
-This is a family budget management application designed to help users track their finances by uploading bank statement CSV files, categorizing transactions, and associating them with creditors and debtors (entities). The application provides a dashboard with financial insights, transaction management, and entity management capabilities.
+This is a family budget management application designed to help users track their finances by uploading bank statement CSV files, categorizing transactions, and associating them with creditors and debtors (entities). The application provides a dashboard with financial insights, transaction management, entity management, monthly budgets, and report export capabilities.
 
 **Primary Language**: Portuguese (Portugal)
 
-**Core Purpose**: Enable families to manage their budget by importing bank transactions, automatically recognizing entities through pattern matching, and visualizing financial data through an intuitive dashboard.
+**Core Purpose**: Enable families to manage their budget by importing bank transactions, automatically recognizing entities through pattern matching, tracking spending against monthly budgets, and generating financial reports.
 
 ## User Preferences
 
 Preferred communication style: Simple, everyday language.
+
+## Recent Changes
+
+### November 2025
+- **Database Persistence**: Migrated from in-memory storage to PostgreSQL with Drizzle ORM
+- **Category System**: Added expense categories with default Portuguese categories (Casa, Alimentação, Transportes, Saúde, Lazer, Educação, Serviços, Compras, Outros)
+- **Monthly Budgets**: Implemented budget tracking per category with progress bars, warnings at 80%, and alerts when exceeded
+- **Report Export**: Added PDF and Excel export functionality for transactions and budgets with date filtering
 
 ## System Architecture
 
@@ -31,6 +39,15 @@ Preferred communication style: Simple, everyday language.
 
 **Routing**: Wouter (lightweight client-side routing)
 
+**Pages**:
+- `/` - Dashboard with financial overview charts
+- `/movimentos` - Transaction list and management
+- `/entidades` - Entity (creditor/debtor) management with pattern matching
+- `/categorias` - Category management with icons and colors
+- `/orcamentos` - Monthly budget management with progress tracking
+- `/relatorios` - Report generation and export (PDF/Excel)
+- `/carregar` - CSV file upload for bank statements
+
 **Key Design Decisions**:
 - Typography: Inter font family via Google Fonts CDN for clarity
 - Spacing system: Tailwind units (2, 4, 6, 8, 12, 16) for consistency
@@ -45,18 +62,20 @@ Preferred communication style: Simple, everyday language.
 **Framework**: Express.js for HTTP server
 
 **API Design**: RESTful JSON API with the following endpoints:
+- `/api/categories` - CRUD operations for expense categories
 - `/api/entities` - CRUD operations for creditors/debtors
 - `/api/transactions` - Transaction management and bulk CSV uploads
+- `/api/budgets` - Monthly budget management
 - `/api/stats/*` - Dashboard statistics and summaries
 
 **Data Validation**: Zod schemas with drizzle-zod integration for type-safe validation
 
 **Key Design Decisions**:
-- In-memory storage implementation (MemStorage class) for development
+- DatabaseStorage class for PostgreSQL persistence
 - Pattern-based entity recognition for automatic transaction categorization
+- Multi-format date parsing (ISO, DD/MM/YYYY, DD-MM-YYYY) for Portuguese bank statements
 - Bulk transaction creation support for CSV imports
-- Request logging middleware for debugging
-- Static file serving for production builds
+- Budget creates or updates existing budget for same category/month
 
 ### Data Storage
 
@@ -65,27 +84,42 @@ Preferred communication style: Simple, everyday language.
 **ORM**: Drizzle ORM with TypeScript schema definitions
 
 **Schema Structure**:
-1. **Entities Table**: Stores creditors and debtors
+1. **Categories Table**: Expense categories
+   - ID (varchar, primary key)
+   - Name (text)
+   - Icon (text) - lucide icon name
+   - Color (text) - hex color code
+
+2. **Entities Table**: Stores creditors and debtors
    - ID (varchar, primary key)
    - Name (text)
    - Type (text enum: "credor" or "devedor")
    - Patterns (text array) - for automatic transaction matching
+   - Category ID (varchar, foreign key to categories)
 
-2. **Transactions Table**: Bank movements
+3. **Transactions Table**: Bank movements
    - ID (varchar, primary key)
-   - Date (text)
+   - Date (text) - supports multiple formats
    - Description (text)
    - Amount (real/float)
    - Entity ID (varchar, foreign key)
    - Original Description (text)
+   - Category ID (varchar, foreign key to categories)
 
-**Migration Strategy**: Drizzle Kit for schema migrations to migrations/ directory
+4. **Budgets Table**: Monthly spending limits
+   - ID (varchar, primary key)
+   - Category ID (varchar, foreign key)
+   - Year (integer)
+   - Month (integer, 1-12)
+   - Amount (real/float)
+
+**Migration Strategy**: Drizzle Kit push for schema changes (`npm run db:push`)
 
 **Key Design Decisions**:
-- Text-based date storage for simplicity
+- Text-based date storage with multi-format parsing for flexibility
 - Pattern matching array for flexible entity recognition
-- Optional entity association (nullable foreign key)
-- Separate storage of original vs. cleaned descriptions
+- Optional entity/category associations (nullable foreign keys)
+- Budget spending calculated dynamically from transactions
 
 ### Build System
 
@@ -96,7 +130,7 @@ Preferred communication style: Simple, everyday language.
 
 **Production**:
 - Custom build script (script/build.ts)
-- esbuild for server bundling with selective dependency bundling (allowlist approach)
+- esbuild for server bundling with selective dependency bundling
 - Vite for client bundling
 - Output: dist/public (client), dist/index.cjs (server)
 
@@ -126,6 +160,11 @@ Preferred communication style: Simple, everyday language.
 - **Charts**: recharts for dashboard visualizations
 - **Icons**: lucide-react
 
+### Export Libraries
+- **jsPDF**: PDF generation
+- **jspdf-autotable**: Table formatting in PDFs
+- **xlsx**: Excel file generation
+
 ### Validation & Type Safety
 - **Zod**: Schema validation
 - **drizzle-zod**: ORM-schema integration
@@ -151,3 +190,18 @@ Preferred communication style: Simple, everyday language.
 - **Google Fonts**: Inter (primary), DM Sans, Fira Code, Geist Mono, Architects Daughter
 - **Custom CSS Variables**: Comprehensive theme system in index.css
 - **Tailwind Config**: Custom border radius, color system with HSL values
+
+## Default Categories (Portuguese)
+
+The application initializes with these default expense categories:
+| Name | Icon | Color |
+|------|------|-------|
+| Casa | home | #6366f1 (Indigo) |
+| Alimentação | utensils | #10b981 (Emerald) |
+| Transportes | car | #f59e0b (Amber) |
+| Saúde | heart-pulse | #ef4444 (Red) |
+| Lazer | gamepad-2 | #8b5cf6 (Violet) |
+| Educação | graduation-cap | #3b82f6 (Blue) |
+| Serviços | wrench | #64748b (Slate) |
+| Compras | shopping-bag | #ec4899 (Pink) |
+| Outros | folder | #71717a (Zinc) |
