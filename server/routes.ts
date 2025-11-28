@@ -3,18 +3,36 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertEntitySchema, insertCategorySchema, insertBudgetSchema } from "@shared/schema";
 import { z } from "zod";
+import { setupAuth, isAuthenticated } from "./replitAuth";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  // Setup authentication
+  await setupAuth(app);
+
   // Initialize default categories on startup
   await storage.initializeDefaultCategories();
+
+  // ==================== AUTH ====================
+
+  // Get current authenticated user
+  app.get("/api/auth/user", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = req.user.claims.sub;
+      const user = await storage.getUser(userId);
+      res.json(user);
+    } catch (error) {
+      console.error("Error fetching user:", error);
+      res.status(500).json({ message: "Failed to fetch user" });
+    }
+  });
 
   // ==================== CATEGORIES ====================
 
   // Get all categories
-  app.get("/api/categories", async (_req, res) => {
+  app.get("/api/categories", isAuthenticated, async (_req, res) => {
     try {
       const categories = await storage.getCategories();
       res.json(categories);
@@ -25,7 +43,7 @@ export async function registerRoutes(
   });
 
   // Get single category
-  app.get("/api/categories/:id", async (req, res) => {
+  app.get("/api/categories/:id", isAuthenticated, async (req, res) => {
     try {
       const category = await storage.getCategory(req.params.id);
       if (!category) {
@@ -39,7 +57,7 @@ export async function registerRoutes(
   });
 
   // Create category
-  app.post("/api/categories", async (req, res) => {
+  app.post("/api/categories", isAuthenticated, async (req, res) => {
     try {
       const validation = insertCategorySchema.safeParse(req.body);
       if (!validation.success) {
@@ -58,7 +76,7 @@ export async function registerRoutes(
   });
 
   // Update category
-  app.patch("/api/categories/:id", async (req, res) => {
+  app.patch("/api/categories/:id", isAuthenticated, async (req, res) => {
     try {
       const validation = insertCategorySchema.safeParse(req.body);
       if (!validation.success) {
@@ -80,7 +98,7 @@ export async function registerRoutes(
   });
 
   // Delete category
-  app.delete("/api/categories/:id", async (req, res) => {
+  app.delete("/api/categories/:id", isAuthenticated, async (req, res) => {
     try {
       const deleted = await storage.deleteCategory(req.params.id);
       if (!deleted) {
@@ -96,7 +114,7 @@ export async function registerRoutes(
   // ==================== ENTITIES ====================
 
   // Get all entities
-  app.get("/api/entities", async (_req, res) => {
+  app.get("/api/entities", isAuthenticated, async (_req, res) => {
     try {
       const entities = await storage.getEntities();
       res.json(entities);
@@ -107,7 +125,7 @@ export async function registerRoutes(
   });
 
   // Get single entity
-  app.get("/api/entities/:id", async (req, res) => {
+  app.get("/api/entities/:id", isAuthenticated, async (req, res) => {
     try {
       const entity = await storage.getEntity(req.params.id);
       if (!entity) {
@@ -121,7 +139,7 @@ export async function registerRoutes(
   });
 
   // Create entity
-  app.post("/api/entities", async (req, res) => {
+  app.post("/api/entities", isAuthenticated, async (req, res) => {
     try {
       const validation = insertEntitySchema.safeParse(req.body);
       if (!validation.success) {
@@ -140,7 +158,7 @@ export async function registerRoutes(
   });
 
   // Update entity
-  app.patch("/api/entities/:id", async (req, res) => {
+  app.patch("/api/entities/:id", isAuthenticated, async (req, res) => {
     try {
       const validation = insertEntitySchema.safeParse(req.body);
       if (!validation.success) {
@@ -162,7 +180,7 @@ export async function registerRoutes(
   });
 
   // Delete entity
-  app.delete("/api/entities/:id", async (req, res) => {
+  app.delete("/api/entities/:id", isAuthenticated, async (req, res) => {
     try {
       const deleted = await storage.deleteEntity(req.params.id);
       if (!deleted) {
@@ -178,7 +196,7 @@ export async function registerRoutes(
   // ==================== TRANSACTIONS ====================
 
   // Get all transactions
-  app.get("/api/transactions", async (_req, res) => {
+  app.get("/api/transactions", isAuthenticated, async (_req, res) => {
     try {
       const transactions = await storage.getTransactions();
       res.json(transactions);
@@ -189,7 +207,7 @@ export async function registerRoutes(
   });
 
   // Bulk import transactions
-  app.post("/api/transactions/bulk", async (req, res) => {
+  app.post("/api/transactions/bulk", isAuthenticated, async (req, res) => {
     try {
       const schema = z.object({
         transactions: z.array(
@@ -245,7 +263,7 @@ export async function registerRoutes(
   });
 
   // Assign entity to transaction
-  app.patch("/api/transactions/:id/assign", async (req, res) => {
+  app.patch("/api/transactions/:id/assign", isAuthenticated, async (req, res) => {
     try {
       const schema = z.object({
         entityId: z.string(),
@@ -276,7 +294,7 @@ export async function registerRoutes(
   });
 
   // Assign category to transaction
-  app.patch("/api/transactions/:id/category", async (req, res) => {
+  app.patch("/api/transactions/:id/category", isAuthenticated, async (req, res) => {
     try {
       const schema = z.object({
         categoryId: z.string(),
@@ -309,7 +327,7 @@ export async function registerRoutes(
   // ==================== STATS ====================
 
   // Get dashboard stats
-  app.get("/api/stats", async (_req, res) => {
+  app.get("/api/stats", isAuthenticated, async (_req, res) => {
     try {
       const stats = await storage.getDashboardStats();
       res.json(stats);
@@ -320,7 +338,7 @@ export async function registerRoutes(
   });
 
   // Get monthly summary
-  app.get("/api/stats/monthly", async (_req, res) => {
+  app.get("/api/stats/monthly", isAuthenticated, async (_req, res) => {
     try {
       const summary = await storage.getMonthlySummary();
       res.json(summary);
@@ -331,7 +349,7 @@ export async function registerRoutes(
   });
 
   // Get entity summary
-  app.get("/api/stats/entities", async (_req, res) => {
+  app.get("/api/stats/entities", isAuthenticated, async (_req, res) => {
     try {
       const summary = await storage.getEntitySummary();
       res.json(summary);
@@ -342,7 +360,7 @@ export async function registerRoutes(
   });
 
   // Get category summary
-  app.get("/api/stats/categories", async (_req, res) => {
+  app.get("/api/stats/categories", isAuthenticated, async (_req, res) => {
     try {
       const summary = await storage.getCategorySummary();
       res.json(summary);
@@ -355,7 +373,7 @@ export async function registerRoutes(
   // ==================== BUDGETS ====================
 
   // Get budgets for a specific month
-  app.get("/api/budgets", async (req, res) => {
+  app.get("/api/budgets", isAuthenticated, async (req, res) => {
     try {
       const now = new Date();
       const year = parseInt(req.query.year as string) || now.getFullYear();
@@ -370,7 +388,7 @@ export async function registerRoutes(
   });
 
   // Get single budget
-  app.get("/api/budgets/:id", async (req, res) => {
+  app.get("/api/budgets/:id", isAuthenticated, async (req, res) => {
     try {
       const budget = await storage.getBudget(req.params.id);
       if (!budget) {
@@ -384,7 +402,7 @@ export async function registerRoutes(
   });
 
   // Create budget
-  app.post("/api/budgets", async (req, res) => {
+  app.post("/api/budgets", isAuthenticated, async (req, res) => {
     try {
       const validation = insertBudgetSchema.safeParse(req.body);
       if (!validation.success) {
@@ -416,7 +434,7 @@ export async function registerRoutes(
   });
 
   // Update budget
-  app.patch("/api/budgets/:id", async (req, res) => {
+  app.patch("/api/budgets/:id", isAuthenticated, async (req, res) => {
     try {
       const validation = insertBudgetSchema.safeParse(req.body);
       if (!validation.success) {
@@ -438,7 +456,7 @@ export async function registerRoutes(
   });
 
   // Delete budget
-  app.delete("/api/budgets/:id", async (req, res) => {
+  app.delete("/api/budgets/:id", isAuthenticated, async (req, res) => {
     try {
       const deleted = await storage.deleteBudget(req.params.id);
       if (!deleted) {
