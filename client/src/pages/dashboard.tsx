@@ -1,0 +1,302 @@
+import { useQuery } from "@tanstack/react-query";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { TrendingUp, TrendingDown, Wallet, ArrowRightLeft, CheckCircle, AlertCircle } from "lucide-react";
+import { formatCurrency, formatMonth } from "@/lib/format";
+import type { DashboardStats, MonthlySummary, EntitySummary } from "@shared/schema";
+import {
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  ResponsiveContainer,
+  PieChart,
+  Pie,
+  Cell,
+  Legend,
+} from "recharts";
+
+const CHART_COLORS = [
+  "hsl(var(--chart-1))",
+  "hsl(var(--chart-2))",
+  "hsl(var(--chart-3))",
+  "hsl(var(--chart-4))",
+  "hsl(var(--chart-5))",
+];
+
+function StatsCard({
+  title,
+  value,
+  subtitle,
+  icon: Icon,
+  trend,
+  isLoading,
+}: {
+  title: string;
+  value: string;
+  subtitle?: string;
+  icon: React.ComponentType<{ className?: string }>;
+  trend?: "up" | "down" | "neutral";
+  isLoading?: boolean;
+}) {
+  return (
+    <Card className="hover-elevate">
+      <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
+        <CardTitle className="text-sm font-medium text-muted-foreground">
+          {title}
+        </CardTitle>
+        <Icon className={`h-4 w-4 ${
+          trend === "up" ? "text-green-600 dark:text-green-400" : 
+          trend === "down" ? "text-red-600 dark:text-red-400" : 
+          "text-muted-foreground"
+        }`} />
+      </CardHeader>
+      <CardContent>
+        {isLoading ? (
+          <Skeleton className="h-8 w-32" />
+        ) : (
+          <>
+            <div className={`text-2xl font-semibold tabular-nums ${
+              trend === "up" ? "text-green-600 dark:text-green-400" : 
+              trend === "down" ? "text-red-600 dark:text-red-400" : 
+              ""
+            }`}>
+              {value}
+            </div>
+            {subtitle && (
+              <p className="text-xs text-muted-foreground mt-1">{subtitle}</p>
+            )}
+          </>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function MonthlyChart({ data, isLoading }: { data?: MonthlySummary[]; isLoading: boolean }) {
+  if (isLoading) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg font-medium">Despesas Mensais</CardTitle>
+        </CardHeader>
+        <CardContent className="h-[300px] flex items-center justify-center">
+          <Skeleton className="h-full w-full" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!data || data.length === 0) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg font-medium">Despesas Mensais</CardTitle>
+        </CardHeader>
+        <CardContent className="h-[300px] flex items-center justify-center">
+          <div className="text-center text-muted-foreground">
+            <ArrowRightLeft className="h-12 w-12 mx-auto mb-4 opacity-50" />
+            <p>Ainda não há dados para visualizar</p>
+            <p className="text-sm">Carregue um ficheiro CSV para começar</p>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const chartData = data.map((item) => ({
+    ...item,
+    monthLabel: formatMonth(item.month),
+    expenses: Math.abs(item.expenses),
+  }));
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-lg font-medium">Despesas e Receitas Mensais</CardTitle>
+      </CardHeader>
+      <CardContent className="h-[300px]">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart data={chartData} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
+            <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
+            <XAxis 
+              dataKey="monthLabel" 
+              tick={{ fontSize: 12 }}
+              className="text-muted-foreground"
+            />
+            <YAxis
+              tickFormatter={(value) => `€${value}`}
+              tick={{ fontSize: 12 }}
+              className="text-muted-foreground"
+            />
+            <Tooltip
+              formatter={(value: number) => formatCurrency(value)}
+              labelFormatter={(label) => label}
+              contentStyle={{
+                backgroundColor: "hsl(var(--popover))",
+                border: "1px solid hsl(var(--border))",
+                borderRadius: "var(--radius)",
+              }}
+            />
+            <Bar dataKey="income" name="Receitas" fill="hsl(var(--chart-1))" radius={[4, 4, 0, 0]} />
+            <Bar dataKey="expenses" name="Despesas" fill="hsl(var(--chart-5))" radius={[4, 4, 0, 0]} />
+          </BarChart>
+        </ResponsiveContainer>
+      </CardContent>
+    </Card>
+  );
+}
+
+function EntityChart({ data, isLoading }: { data?: EntitySummary[]; isLoading: boolean }) {
+  if (isLoading) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg font-medium">Despesas por Entidade</CardTitle>
+        </CardHeader>
+        <CardContent className="h-[300px] flex items-center justify-center">
+          <Skeleton className="h-full w-full" />
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (!data || data.length === 0) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg font-medium">Despesas por Entidade</CardTitle>
+        </CardHeader>
+        <CardContent className="h-[300px] flex items-center justify-center">
+          <div className="text-center text-muted-foreground">
+            <TrendingDown className="h-12 w-12 mx-auto mb-4 opacity-50" />
+            <p>Ainda não há entidades associadas</p>
+            <p className="text-sm">Associe movimentos a entidades para ver a distribuição</p>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const pieData = data
+    .filter((item) => item.total < 0)
+    .slice(0, 5)
+    .map((item) => ({
+      name: item.entityName,
+      value: Math.abs(item.total),
+    }));
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-lg font-medium">Top 5 Despesas por Entidade</CardTitle>
+      </CardHeader>
+      <CardContent className="h-[300px]">
+        <ResponsiveContainer width="100%" height="100%">
+          <PieChart>
+            <Pie
+              data={pieData}
+              cx="50%"
+              cy="50%"
+              innerRadius={60}
+              outerRadius={90}
+              paddingAngle={2}
+              dataKey="value"
+            >
+              {pieData.map((_, index) => (
+                <Cell key={`cell-${index}`} fill={CHART_COLORS[index % CHART_COLORS.length]} />
+              ))}
+            </Pie>
+            <Tooltip
+              formatter={(value: number) => formatCurrency(value)}
+              contentStyle={{
+                backgroundColor: "hsl(var(--popover))",
+                border: "1px solid hsl(var(--border))",
+                borderRadius: "var(--radius)",
+              }}
+            />
+            <Legend
+              formatter={(value) => <span className="text-sm">{value}</span>}
+            />
+          </PieChart>
+        </ResponsiveContainer>
+      </CardContent>
+    </Card>
+  );
+}
+
+export default function Dashboard() {
+  const { data: stats, isLoading: statsLoading } = useQuery<DashboardStats>({
+    queryKey: ["/api/stats"],
+  });
+
+  const { data: monthlySummary, isLoading: monthlyLoading } = useQuery<MonthlySummary[]>({
+    queryKey: ["/api/stats/monthly"],
+  });
+
+  const { data: entitySummary, isLoading: entityLoading } = useQuery<EntitySummary[]>({
+    queryKey: ["/api/stats/entities"],
+  });
+
+  return (
+    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-8">
+      <div>
+        <h1 className="text-3xl font-semibold" data-testid="text-page-title">Dashboard</h1>
+        <p className="text-muted-foreground mt-1">
+          Visão geral das suas finanças familiares
+        </p>
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <StatsCard
+          title="Receitas Totais"
+          value={formatCurrency(stats?.totalIncome || 0)}
+          subtitle={`${stats?.transactionCount || 0} movimentos`}
+          icon={TrendingUp}
+          trend="up"
+          isLoading={statsLoading}
+        />
+        <StatsCard
+          title="Despesas Totais"
+          value={formatCurrency(Math.abs(stats?.totalExpenses || 0))}
+          icon={TrendingDown}
+          trend="down"
+          isLoading={statsLoading}
+        />
+        <StatsCard
+          title="Saldo Atual"
+          value={formatCurrency(stats?.balance || 0)}
+          icon={Wallet}
+          trend={(stats?.balance || 0) >= 0 ? "up" : "down"}
+          isLoading={statsLoading}
+        />
+      </div>
+
+      <div className="grid gap-4 md:grid-cols-2">
+        <StatsCard
+          title="Movimentos Reconhecidos"
+          value={String(stats?.recognizedCount || 0)}
+          subtitle="Associados a entidades"
+          icon={CheckCircle}
+          trend="neutral"
+          isLoading={statsLoading}
+        />
+        <StatsCard
+          title="Movimentos Não Reconhecidos"
+          value={String(stats?.unrecognizedCount || 0)}
+          subtitle="Pendentes de associação"
+          icon={AlertCircle}
+          trend="neutral"
+          isLoading={statsLoading}
+        />
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-2">
+        <MonthlyChart data={monthlySummary} isLoading={monthlyLoading} />
+        <EntityChart data={entitySummary} isLoading={entityLoading} />
+      </div>
+    </div>
+  );
+}
