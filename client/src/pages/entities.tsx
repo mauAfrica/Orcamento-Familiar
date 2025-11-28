@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -31,32 +31,75 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
-import { Users, Plus, Pencil, Trash2, X, Tag } from "lucide-react";
+import {
+  Users,
+  Plus,
+  Pencil,
+  Trash2,
+  X,
+  Tag,
+  Folder,
+  Home,
+  Utensils,
+  Car,
+  HeartPulse,
+  Gamepad2,
+  GraduationCap,
+  Wrench,
+  ShoppingBag,
+} from "lucide-react";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import type { Entity, InsertEntity, EntityType } from "@shared/schema";
+import type { EntityWithCategory, InsertEntity, EntityType, Category } from "@shared/schema";
+
+const iconMap: Record<string, typeof Folder> = {
+  folder: Folder,
+  home: Home,
+  utensils: Utensils,
+  car: Car,
+  "heart-pulse": HeartPulse,
+  "gamepad-2": Gamepad2,
+  "graduation-cap": GraduationCap,
+  wrench: Wrench,
+  "shopping-bag": ShoppingBag,
+};
 
 function EntityCard({
   entity,
   onEdit,
   onDelete,
 }: {
-  entity: Entity;
-  onEdit: (entity: Entity) => void;
-  onDelete: (entity: Entity) => void;
+  entity: EntityWithCategory;
+  onEdit: (entity: EntityWithCategory) => void;
+  onDelete: (entity: EntityWithCategory) => void;
 }) {
+  const CategoryIcon = entity.category ? iconMap[entity.category.icon] || Folder : null;
+
   return (
     <Card className="hover-elevate" data-testid={`card-entity-${entity.id}`}>
       <CardContent className="p-4">
         <div className="flex items-start justify-between gap-2">
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-2">
+            <div className="flex items-center gap-2 mb-2 flex-wrap">
               <h3 className="font-medium truncate" data-testid={`text-entity-name-${entity.id}`}>
                 {entity.name}
               </h3>
               <Badge variant={entity.type === "credor" ? "default" : "secondary"}>
                 {entity.type === "credor" ? "Credor" : "Devedor"}
               </Badge>
+              {entity.category && CategoryIcon && (
+                <Badge
+                  variant="outline"
+                  className="gap-1"
+                  style={{
+                    borderColor: entity.category.color,
+                    color: entity.category.color,
+                  }}
+                >
+                  <CategoryIcon className="h-3 w-3" />
+                  {entity.category.name}
+                </Badge>
+              )}
             </div>
             {entity.patterns && entity.patterns.length > 0 ? (
               <div className="flex flex-wrap gap-1.5">
@@ -68,9 +111,7 @@ function EntityCard({
                 ))}
               </div>
             ) : (
-              <p className="text-sm text-muted-foreground">
-                Sem padrões de reconhecimento
-              </p>
+              <p className="text-sm text-muted-foreground">Sem padrões de reconhecimento</p>
             )}
           </div>
           <div className="flex items-center gap-1">
@@ -102,12 +143,14 @@ function EntityDialog({
   open,
   onOpenChange,
   entity,
+  categories,
   onSave,
   isPending,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  entity?: Entity | null;
+  entity?: EntityWithCategory | null;
+  categories: Category[];
   onSave: (data: InsertEntity) => void;
   isPending: boolean;
 }) {
@@ -115,6 +158,7 @@ function EntityDialog({
   const [type, setType] = useState<EntityType>(entity?.type || "credor");
   const [patterns, setPatterns] = useState<string[]>(entity?.patterns || []);
   const [patternInput, setPatternInput] = useState("");
+  const [categoryId, setCategoryId] = useState<string | undefined>(entity?.categoryId || undefined);
 
   const isEditing = !!entity;
 
@@ -123,6 +167,7 @@ function EntityDialog({
     setType(entity?.type || "credor");
     setPatterns(entity?.patterns || []);
     setPatternInput("");
+    setCategoryId(entity?.categoryId || undefined);
   };
 
   const handleAddPattern = () => {
@@ -149,6 +194,7 @@ function EntityDialog({
         name: name.trim(),
         type,
         patterns,
+        categoryId: categoryId || null,
       });
     }
   };
@@ -183,23 +229,52 @@ function EntityDialog({
             />
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="type">Tipo</Label>
-            <Select value={type} onValueChange={(v) => setType(v as EntityType)}>
-              <SelectTrigger data-testid="select-entity-type">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="credor">Credor (recebe dinheiro)</SelectItem>
-                <SelectItem value="devedor">Devedor (deve dinheiro)</SelectItem>
-              </SelectContent>
-            </Select>
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="type">Tipo</Label>
+              <Select value={type} onValueChange={(v) => setType(v as EntityType)}>
+                <SelectTrigger data-testid="select-entity-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="credor">Credor</SelectItem>
+                  <SelectItem value="devedor">Devedor</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="category">Categoria</Label>
+              <Select
+                value={categoryId || "none"}
+                onValueChange={(v) => setCategoryId(v === "none" ? undefined : v)}
+              >
+                <SelectTrigger data-testid="select-entity-category">
+                  <SelectValue placeholder="Selecionar..." />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Sem categoria</SelectItem>
+                  {categories.map((cat) => {
+                    const Icon = iconMap[cat.icon] || Folder;
+                    return (
+                      <SelectItem key={cat.id} value={cat.id}>
+                        <div className="flex items-center gap-2">
+                          <Icon className="h-4 w-4" style={{ color: cat.color }} />
+                          {cat.name}
+                        </div>
+                      </SelectItem>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
 
           <div className="space-y-2">
             <Label htmlFor="patterns">Padrões de Reconhecimento</Label>
             <p className="text-xs text-muted-foreground mb-2">
-              Adicione padrões de texto que aparecem nas descrições dos movimentos para identificar automaticamente esta entidade.
+              Adicione padrões de texto que aparecem nas descrições dos movimentos para identificar
+              automaticamente esta entidade.
             </p>
             <div className="flex gap-2">
               <Input
@@ -256,12 +331,16 @@ function EntityDialog({
 export default function Entities() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [selectedEntity, setSelectedEntity] = useState<Entity | null>(null);
+  const [selectedEntity, setSelectedEntity] = useState<EntityWithCategory | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const { toast } = useToast();
 
-  const { data: entities, isLoading } = useQuery<Entity[]>({
+  const { data: entities, isLoading } = useQuery<EntityWithCategory[]>({
     queryKey: ["/api/entities"],
+  });
+
+  const { data: categories = [] } = useQuery<Category[]>({
+    queryKey: ["/api/categories"],
   });
 
   const createMutation = useMutation({
@@ -337,12 +416,12 @@ export default function Entities() {
     setDialogOpen(true);
   };
 
-  const handleEdit = (entity: Entity) => {
+  const handleEdit = (entity: EntityWithCategory) => {
     setSelectedEntity(entity);
     setDialogOpen(true);
   };
 
-  const handleDelete = (entity: Entity) => {
+  const handleDelete = (entity: EntityWithCategory) => {
     setSelectedEntity(entity);
     setDeleteDialogOpen(true);
   };
@@ -369,7 +448,9 @@ export default function Entities() {
     <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-6">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
-          <h1 className="text-3xl font-semibold" data-testid="text-page-title">Entidades</h1>
+          <h1 className="text-3xl font-semibold" data-testid="text-page-title">
+            Entidades
+          </h1>
           <p className="text-muted-foreground mt-1">
             Gerencie credores e devedores com padrões de reconhecimento automático
           </p>
@@ -397,26 +478,7 @@ export default function Entities() {
             <Skeleton key={i} className="h-32 w-full" />
           ))}
         </div>
-      ) : !filteredEntities || filteredEntities.length === 0 ? (
-        <Card>
-          <CardContent className="py-12">
-            <div className="text-center">
-              <Users className="h-12 w-12 mx-auto text-muted-foreground mb-4 opacity-50" />
-              <p className="text-muted-foreground mb-4">
-                {searchTerm
-                  ? "Nenhuma entidade encontrada com esse nome"
-                  : "Ainda não há entidades. Crie a primeira para começar."}
-              </p>
-              {!searchTerm && (
-                <Button onClick={handleCreate} data-testid="button-create-first-entity">
-                  <Plus className="h-4 w-4 mr-2" />
-                  Criar Entidade
-                </Button>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      ) : (
+      ) : filteredEntities && filteredEntities.length > 0 ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {filteredEntities.map((entity) => (
             <EntityCard
@@ -427,12 +489,33 @@ export default function Entities() {
             />
           ))}
         </div>
+      ) : (
+        <Card>
+          <CardContent className="flex flex-col items-center justify-center py-12 text-center">
+            <Users className="h-12 w-12 text-muted-foreground mb-4" />
+            <h3 className="font-medium mb-1">
+              {searchTerm ? "Nenhuma entidade encontrada" : "Sem entidades"}
+            </h3>
+            <p className="text-sm text-muted-foreground mb-4">
+              {searchTerm
+                ? "Tente ajustar os termos de pesquisa"
+                : "Crie a sua primeira entidade para começar"}
+            </p>
+            {!searchTerm && (
+              <Button onClick={handleCreate}>
+                <Plus className="h-4 w-4 mr-2" />
+                Criar Entidade
+              </Button>
+            )}
+          </CardContent>
+        </Card>
       )}
 
       <EntityDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         entity={selectedEntity}
+        categories={categories}
         onSave={handleSave}
         isPending={createMutation.isPending || updateMutation.isPending}
       />
@@ -442,8 +525,8 @@ export default function Entities() {
           <AlertDialogHeader>
             <AlertDialogTitle>Eliminar Entidade</AlertDialogTitle>
             <AlertDialogDescription>
-              Tem a certeza que deseja eliminar a entidade "{selectedEntity?.name}"?
-              Esta ação não pode ser desfeita e os movimentos associados ficarão sem entidade.
+              Tem a certeza que deseja eliminar a entidade "{selectedEntity?.name}"? Esta ação não
+              pode ser desfeita. Os movimentos associados perderão esta associação.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

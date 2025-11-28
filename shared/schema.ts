@@ -1,4 +1,4 @@
-import { pgTable, text, varchar, real, timestamp } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, real } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -6,12 +6,25 @@ import { z } from "zod";
 export const entityTypes = ["credor", "devedor"] as const;
 export type EntityType = typeof entityTypes[number];
 
+// Categories table (expense categories)
+export const categories = pgTable("categories", {
+  id: varchar("id").primaryKey(),
+  name: text("name").notNull(),
+  icon: text("icon").notNull().default("folder"),
+  color: text("color").notNull().default("#6366f1"),
+});
+
+export const insertCategorySchema = createInsertSchema(categories).omit({ id: true });
+export type InsertCategory = z.infer<typeof insertCategorySchema>;
+export type Category = typeof categories.$inferSelect;
+
 // Entities table (creditors/debtors)
 export const entities = pgTable("entities", {
   id: varchar("id").primaryKey(),
   name: text("name").notNull(),
   type: text("type").notNull().$type<EntityType>(),
   patterns: text("patterns").array().notNull().default([]),
+  categoryId: varchar("category_id"),
 });
 
 export const insertEntitySchema = createInsertSchema(entities).omit({ id: true });
@@ -26,6 +39,7 @@ export const transactions = pgTable("transactions", {
   amount: real("amount").notNull(),
   entityId: varchar("entity_id"),
   originalDescription: text("original_description").notNull(),
+  categoryId: varchar("category_id"),
 });
 
 export const insertTransactionSchema = createInsertSchema(transactions).omit({ id: true });
@@ -41,9 +55,15 @@ export const csvRowSchema = z.object({
 
 export type CSVRow = z.infer<typeof csvRowSchema>;
 
-// Transaction with entity info for frontend
+// Transaction with entity and category info for frontend
 export type TransactionWithEntity = Transaction & {
   entity?: Entity | null;
+  category?: Category | null;
+};
+
+// Entity with category info for frontend
+export type EntityWithCategory = Entity & {
+  category?: Category | null;
 };
 
 // Dashboard stats
@@ -71,3 +91,26 @@ export interface EntitySummary {
   total: number;
   count: number;
 }
+
+// Category summary for charts
+export interface CategorySummary {
+  categoryId: string;
+  categoryName: string;
+  categoryColor: string;
+  categoryIcon: string;
+  total: number;
+  count: number;
+}
+
+// Default categories for Portuguese usage
+export const defaultCategories = [
+  { name: "Casa", icon: "home", color: "#6366f1" },
+  { name: "Alimentação", icon: "utensils", color: "#10b981" },
+  { name: "Transportes", icon: "car", color: "#f59e0b" },
+  { name: "Saúde", icon: "heart-pulse", color: "#ef4444" },
+  { name: "Lazer", icon: "gamepad-2", color: "#8b5cf6" },
+  { name: "Educação", icon: "graduation-cap", color: "#3b82f6" },
+  { name: "Serviços", icon: "wrench", color: "#64748b" },
+  { name: "Compras", icon: "shopping-bag", color: "#ec4899" },
+  { name: "Outros", icon: "folder", color: "#71717a" },
+];

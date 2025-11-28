@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, ArrowRightLeft, Users, Upload } from "lucide-react";
+import { LayoutDashboard, ArrowRightLeft, Users, Upload, Folder } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -28,6 +28,11 @@ const menuItems = [
     title: "Entidades",
     url: "/entidades",
     icon: Users,
+  },
+  {
+    title: "Categorias",
+    url: "/categorias",
+    icon: Folder,
   },
   {
     title: "Carregar CSV",

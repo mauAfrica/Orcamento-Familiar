@@ -1,13 +1,98 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertEntitySchema, insertTransactionSchema } from "@shared/schema";
+import { insertEntitySchema, insertCategorySchema } from "@shared/schema";
 import { z } from "zod";
 
 export async function registerRoutes(
   httpServer: Server,
   app: Express
 ): Promise<Server> {
+  // Initialize default categories on startup
+  await storage.initializeDefaultCategories();
+
+  // ==================== CATEGORIES ====================
+
+  // Get all categories
+  app.get("/api/categories", async (_req, res) => {
+    try {
+      const categories = await storage.getCategories();
+      res.json(categories);
+    } catch (error) {
+      console.error("Error fetching categories:", error);
+      res.status(500).json({ error: "Failed to fetch categories" });
+    }
+  });
+
+  // Get single category
+  app.get("/api/categories/:id", async (req, res) => {
+    try {
+      const category = await storage.getCategory(req.params.id);
+      if (!category) {
+        return res.status(404).json({ error: "Category not found" });
+      }
+      res.json(category);
+    } catch (error) {
+      console.error("Error fetching category:", error);
+      res.status(500).json({ error: "Failed to fetch category" });
+    }
+  });
+
+  // Create category
+  app.post("/api/categories", async (req, res) => {
+    try {
+      const validation = insertCategorySchema.safeParse(req.body);
+      if (!validation.success) {
+        return res.status(400).json({
+          error: "Invalid category data",
+          details: validation.error.errors,
+        });
+      }
+
+      const category = await storage.createCategory(validation.data);
+      res.status(201).json(category);
+    } catch (error) {
+      console.error("Error creating category:", error);
+      res.status(500).json({ error: "Failed to create category" });
+    }
+  });
+
+  // Update category
+  app.patch("/api/categories/:id", async (req, res) => {
+    try {
+      const validation = insertCategorySchema.safeParse(req.body);
+      if (!validation.success) {
+        return res.status(400).json({
+          error: "Invalid category data",
+          details: validation.error.errors,
+        });
+      }
+
+      const category = await storage.updateCategory(req.params.id, validation.data);
+      if (!category) {
+        return res.status(404).json({ error: "Category not found" });
+      }
+      res.json(category);
+    } catch (error) {
+      console.error("Error updating category:", error);
+      res.status(500).json({ error: "Failed to update category" });
+    }
+  });
+
+  // Delete category
+  app.delete("/api/categories/:id", async (req, res) => {
+    try {
+      const deleted = await storage.deleteCategory(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Category not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting category:", error);
+      res.status(500).json({ error: "Failed to delete category" });
+    }
+  });
+
   // ==================== ENTITIES ====================
 
   // Get all entities
@@ -40,9 +125,9 @@ export async function registerRoutes(
     try {
       const validation = insertEntitySchema.safeParse(req.body);
       if (!validation.success) {
-        return res.status(400).json({ 
-          error: "Invalid entity data", 
-          details: validation.error.errors 
+        return res.status(400).json({
+          error: "Invalid entity data",
+          details: validation.error.errors,
         });
       }
 
@@ -59,9 +144,9 @@ export async function registerRoutes(
     try {
       const validation = insertEntitySchema.safeParse(req.body);
       if (!validation.success) {
-        return res.status(400).json({ 
-          error: "Invalid entity data", 
-          details: validation.error.errors 
+        return res.status(400).json({
+          error: "Invalid entity data",
+          details: validation.error.errors,
         });
       }
 
@@ -107,47 +192,48 @@ export async function registerRoutes(
   app.post("/api/transactions/bulk", async (req, res) => {
     try {
       const schema = z.object({
-        transactions: z.array(z.object({
-          date: z.string().min(1, "Data é obrigatória"),
-          description: z.string().min(1, "Descrição é obrigatória"),
-          amount: z.number().refine(val => !isNaN(val) && val !== 0, {
-            message: "Valor deve ser um número válido diferente de zero"
-          }),
-        })),
+        transactions: z.array(
+          z.object({
+            date: z.string().min(1, "Data é obrigatória"),
+            description: z.string().min(1, "Descrição é obrigatória"),
+            amount: z.number().refine((val) => !isNaN(val) && val !== 0, {
+              message: "Valor deve ser um número válido diferente de zero",
+            }),
+          })
+        ),
       });
 
       const validation = schema.safeParse(req.body);
       if (!validation.success) {
-        return res.status(400).json({ 
-          error: "Dados de transação inválidos", 
-          details: validation.error.errors 
+        return res.status(400).json({
+          error: "Dados de transação inválidos",
+          details: validation.error.errors,
         });
       }
 
-      // Filter out any transactions with invalid/empty data
-      const validTransactions = validation.data.transactions.filter(t => 
-        t.date.trim() && t.description.trim() && !isNaN(t.amount) && t.amount !== 0
+      const validTransactions = validation.data.transactions.filter(
+        (t) => t.date.trim() && t.description.trim() && !isNaN(t.amount) && t.amount !== 0
       );
 
       if (validTransactions.length === 0) {
-        return res.status(400).json({ 
-          error: "Nenhuma transação válida encontrada no ficheiro" 
+        return res.status(400).json({
+          error: "Nenhuma transação válida encontrada no ficheiro",
         });
       }
 
-      const insertTransactions = validTransactions.map(t => ({
+      const insertTransactions = validTransactions.map((t) => ({
         date: t.date.trim(),
         description: t.description.trim(),
         amount: t.amount,
         originalDescription: t.description.trim(),
         entityId: null,
+        categoryId: null,
       }));
 
       const created = await storage.createTransactionsBulk(insertTransactions);
-      
-      const recognizedCount = created.filter(t => t.entityId).length;
+      const recognizedCount = created.filter((t) => t.entityId).length;
 
-      res.status(201).json({ 
+      res.status(201).json({
         imported: created.length,
         recognized: recognizedCount,
         skipped: validation.data.transactions.length - validTransactions.length,
@@ -167,9 +253,9 @@ export async function registerRoutes(
 
       const validation = schema.safeParse(req.body);
       if (!validation.success) {
-        return res.status(400).json({ 
-          error: "Invalid request", 
-          details: validation.error.errors 
+        return res.status(400).json({
+          error: "Invalid request",
+          details: validation.error.errors,
         });
       }
 
@@ -186,6 +272,37 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error assigning entity:", error);
       res.status(500).json({ error: "Failed to assign entity" });
+    }
+  });
+
+  // Assign category to transaction
+  app.patch("/api/transactions/:id/category", async (req, res) => {
+    try {
+      const schema = z.object({
+        categoryId: z.string(),
+      });
+
+      const validation = schema.safeParse(req.body);
+      if (!validation.success) {
+        return res.status(400).json({
+          error: "Invalid request",
+          details: validation.error.errors,
+        });
+      }
+
+      const transaction = await storage.assignCategoryToTransaction(
+        req.params.id,
+        validation.data.categoryId
+      );
+
+      if (!transaction) {
+        return res.status(404).json({ error: "Transaction or category not found" });
+      }
+
+      res.json(transaction);
+    } catch (error) {
+      console.error("Error assigning category:", error);
+      res.status(500).json({ error: "Failed to assign category" });
     }
   });
 
@@ -221,6 +338,17 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error fetching entity summary:", error);
       res.status(500).json({ error: "Failed to fetch entity summary" });
+    }
+  });
+
+  // Get category summary
+  app.get("/api/stats/categories", async (_req, res) => {
+    try {
+      const summary = await storage.getCategorySummary();
+      res.json(summary);
+    } catch (error) {
+      console.error("Error fetching category summary:", error);
+      res.status(500).json({ error: "Failed to fetch category summary" });
     }
   });
 

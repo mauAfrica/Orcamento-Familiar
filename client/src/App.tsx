@@ -10,6 +10,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import Dashboard from "@/pages/dashboard";
 import Transactions from "@/pages/transactions";
 import Entities from "@/pages/entities";
+import Categories from "@/pages/categories";
 import UploadPage from "@/pages/upload";
 import NotFound from "@/pages/not-found";
 
@@ -19,6 +20,7 @@ function Router() {
       <Route path="/" component={Dashboard} />
       <Route path="/movimentos" component={Transactions} />
       <Route path="/entidades" component={Entities} />
+      <Route path="/categorias" component={Categories} />
       <Route path="/carregar" component={UploadPage} />
       <Route component={NotFound} />
     </Switch>
