@@ -32,6 +32,10 @@ export type User = typeof users.$inferSelect;
 export const entityTypes = ["credor", "devedor"] as const;
 export type EntityType = typeof entityTypes[number];
 
+// Account types (bank or cash)
+export const accountTypes = ["bancário", "numerário"] as const;
+export type AccountType = typeof accountTypes[number];
+
 // Categories table (expense categories)
 export const categories = pgTable("categories", {
   id: varchar("id").primaryKey(),
@@ -43,6 +47,20 @@ export const categories = pgTable("categories", {
 export const insertCategorySchema = createInsertSchema(categories).omit({ id: true });
 export type InsertCategory = z.infer<typeof insertCategorySchema>;
 export type Category = typeof categories.$inferSelect;
+
+// Accounts table (bank accounts and cash)
+export const accounts = pgTable("accounts", {
+  id: varchar("id").primaryKey(),
+  name: text("name").notNull(),
+  type: text("type").notNull().$type<AccountType>(),
+  currency: text("currency").notNull().default("EUR"),
+  description: text("description"),
+  balance: real("balance").notNull().default(0),
+});
+
+export const insertAccountSchema = createInsertSchema(accounts).omit({ id: true });
+export type InsertAccount = z.infer<typeof insertAccountSchema>;
+export type Account = typeof accounts.$inferSelect;
 
 // Entities table (creditors/debtors)
 export const entities = pgTable("entities", {
@@ -66,6 +84,8 @@ export const transactions = pgTable("transactions", {
   entityId: varchar("entity_id"),
   originalDescription: text("original_description").notNull(),
   categoryId: varchar("category_id"),
+  accountId: varchar("account_id"),
+  currency: text("currency").notNull().default("EUR"),
 });
 
 export const insertTransactionSchema = createInsertSchema(transactions).omit({ id: true });
@@ -81,10 +101,11 @@ export const csvRowSchema = z.object({
 
 export type CSVRow = z.infer<typeof csvRowSchema>;
 
-// Transaction with entity and category info for frontend
+// Transaction with entity, category, and account info for frontend
 export type TransactionWithEntity = Transaction & {
   entity?: Entity | null;
   category?: Category | null;
+  account?: Account | null;
 };
 
 // Entity with category info for frontend
@@ -168,3 +189,13 @@ export const defaultCategories = [
   { name: "Compras", icon: "shopping-bag", color: "#ec4899" },
   { name: "Outros", icon: "folder", color: "#71717a" },
 ];
+
+// Default accounts for initial setup
+export const defaultAccounts = [
+  { name: "Conta Principal", type: "bancário" as AccountType, currency: "EUR", description: "Conta bancária principal" },
+  { name: "Numerário", type: "numerário" as AccountType, currency: "EUR", description: "Dinheiro em caixa" },
+];
+
+// Common currencies
+export const currencies = ["EUR", "USD", "GBP", "CHF", "BRL"] as const;
+export type Currency = typeof currencies[number];

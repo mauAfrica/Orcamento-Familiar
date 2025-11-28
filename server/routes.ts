@@ -1,7 +1,7 @@
 import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
-import { insertEntitySchema, insertCategorySchema, insertBudgetSchema } from "@shared/schema";
+import { insertEntitySchema, insertCategorySchema, insertBudgetSchema, insertAccountSchema, insertTransactionSchema } from "@shared/schema";
 import { z } from "zod";
 import { setupAuth, isAuthenticated } from "./replitAuth";
 
@@ -12,8 +12,9 @@ export async function registerRoutes(
   // Setup authentication
   await setupAuth(app);
 
-  // Initialize default categories on startup
+  // Initialize default categories and accounts on startup
   await storage.initializeDefaultCategories();
+  await storage.initializeDefaultAccounts();
 
   // ==================== AUTH ====================
 
@@ -108,6 +109,88 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error deleting category:", error);
       res.status(500).json({ error: "Failed to delete category" });
+    }
+  });
+
+  // ==================== ACCOUNTS ====================
+
+  // Get all accounts
+  app.get("/api/accounts", isAuthenticated, async (_req, res) => {
+    try {
+      const accounts = await storage.getAccounts();
+      res.json(accounts);
+    } catch (error) {
+      console.error("Error fetching accounts:", error);
+      res.status(500).json({ error: "Failed to fetch accounts" });
+    }
+  });
+
+  // Get single account
+  app.get("/api/accounts/:id", isAuthenticated, async (req, res) => {
+    try {
+      const account = await storage.getAccount(req.params.id);
+      if (!account) {
+        return res.status(404).json({ error: "Account not found" });
+      }
+      res.json(account);
+    } catch (error) {
+      console.error("Error fetching account:", error);
+      res.status(500).json({ error: "Failed to fetch account" });
+    }
+  });
+
+  // Create account
+  app.post("/api/accounts", isAuthenticated, async (req, res) => {
+    try {
+      const validation = insertAccountSchema.safeParse(req.body);
+      if (!validation.success) {
+        return res.status(400).json({
+          error: "Invalid account data",
+          details: validation.error.errors,
+        });
+      }
+
+      const account = await storage.createAccount(validation.data);
+      res.status(201).json(account);
+    } catch (error) {
+      console.error("Error creating account:", error);
+      res.status(500).json({ error: "Failed to create account" });
+    }
+  });
+
+  // Update account
+  app.patch("/api/accounts/:id", isAuthenticated, async (req, res) => {
+    try {
+      const validation = insertAccountSchema.safeParse(req.body);
+      if (!validation.success) {
+        return res.status(400).json({
+          error: "Invalid account data",
+          details: validation.error.errors,
+        });
+      }
+
+      const account = await storage.updateAccount(req.params.id, validation.data);
+      if (!account) {
+        return res.status(404).json({ error: "Account not found" });
+      }
+      res.json(account);
+    } catch (error) {
+      console.error("Error updating account:", error);
+      res.status(500).json({ error: "Failed to update account" });
+    }
+  });
+
+  // Delete account
+  app.delete("/api/accounts/:id", isAuthenticated, async (req, res) => {
+    try {
+      const deleted = await storage.deleteAccount(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Account not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting account:", error);
+      res.status(500).json({ error: "Failed to delete account" });
     }
   });
 
@@ -206,6 +289,86 @@ export async function registerRoutes(
     }
   });
 
+  // Get single transaction
+  app.get("/api/transactions/:id", isAuthenticated, async (req, res) => {
+    try {
+      const transaction = await storage.getTransaction(req.params.id);
+      if (!transaction) {
+        return res.status(404).json({ error: "Transaction not found" });
+      }
+      res.json(transaction);
+    } catch (error) {
+      console.error("Error fetching transaction:", error);
+      res.status(500).json({ error: "Failed to fetch transaction" });
+    }
+  });
+
+  // Create single transaction (manual entry)
+  app.post("/api/transactions", isAuthenticated, async (req, res) => {
+    try {
+      const validation = insertTransactionSchema.safeParse(req.body);
+      if (!validation.success) {
+        return res.status(400).json({
+          error: "Invalid transaction data",
+          details: validation.error.errors,
+        });
+      }
+
+      const transaction = await storage.createTransaction(validation.data);
+      res.status(201).json(transaction);
+    } catch (error) {
+      console.error("Error creating transaction:", error);
+      res.status(500).json({ error: "Failed to create transaction" });
+    }
+  });
+
+  // Update transaction
+  app.patch("/api/transactions/:id", isAuthenticated, async (req, res) => {
+    try {
+      const updateSchema = z.object({
+        date: z.string().optional(),
+        description: z.string().optional(),
+        amount: z.number().optional(),
+        entityId: z.string().nullable().optional(),
+        categoryId: z.string().nullable().optional(),
+        accountId: z.string().nullable().optional(),
+        currency: z.string().optional(),
+        originalDescription: z.string().optional(),
+      });
+
+      const validation = updateSchema.safeParse(req.body);
+      if (!validation.success) {
+        return res.status(400).json({
+          error: "Invalid transaction data",
+          details: validation.error.errors,
+        });
+      }
+
+      const transaction = await storage.updateTransaction(req.params.id, validation.data);
+      if (!transaction) {
+        return res.status(404).json({ error: "Transaction not found" });
+      }
+      res.json(transaction);
+    } catch (error) {
+      console.error("Error updating transaction:", error);
+      res.status(500).json({ error: "Failed to update transaction" });
+    }
+  });
+
+  // Delete transaction
+  app.delete("/api/transactions/:id", isAuthenticated, async (req, res) => {
+    try {
+      const deleted = await storage.deleteTransaction(req.params.id);
+      if (!deleted) {
+        return res.status(404).json({ error: "Transaction not found" });
+      }
+      res.status(204).send();
+    } catch (error) {
+      console.error("Error deleting transaction:", error);
+      res.status(500).json({ error: "Failed to delete transaction" });
+    }
+  });
+
   // Bulk import transactions
   app.post("/api/transactions/bulk", isAuthenticated, async (req, res) => {
     try {
@@ -217,6 +380,8 @@ export async function registerRoutes(
             amount: z.number().refine((val) => !isNaN(val) && val !== 0, {
               message: "Valor deve ser um número válido diferente de zero",
             }),
+            accountId: z.string().optional(),
+            currency: z.string().optional(),
           })
         ),
       });
@@ -246,6 +411,8 @@ export async function registerRoutes(
         originalDescription: t.description.trim(),
         entityId: null,
         categoryId: null,
+        accountId: t.accountId || null,
+        currency: t.currency || "EUR",
       }));
 
       const created = await storage.createTransactionsBulk(insertTransactions);

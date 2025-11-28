@@ -7,7 +7,9 @@ import {
   categories,
   budgets,
   users,
+  accounts,
   defaultCategories,
+  defaultAccounts,
   type Entity,
   type InsertEntity,
   type Transaction,
@@ -25,6 +27,8 @@ import {
   type BudgetWithDetails,
   type User,
   type UpsertUser,
+  type Account,
+  type InsertAccount,
 } from "@shared/schema";
 
 export interface IStorage {
@@ -40,6 +44,14 @@ export interface IStorage {
   deleteCategory(id: string): Promise<boolean>;
   initializeDefaultCategories(): Promise<void>;
 
+  // Accounts
+  getAccounts(): Promise<Account[]>;
+  getAccount(id: string): Promise<Account | undefined>;
+  createAccount(account: InsertAccount): Promise<Account>;
+  updateAccount(id: string, account: InsertAccount): Promise<Account | undefined>;
+  deleteAccount(id: string): Promise<boolean>;
+  initializeDefaultAccounts(): Promise<void>;
+
   // Entities
   getEntities(): Promise<EntityWithCategory[]>;
   getEntity(id: string): Promise<Entity | undefined>;
@@ -51,6 +63,8 @@ export interface IStorage {
   getTransactions(): Promise<TransactionWithEntity[]>;
   getTransaction(id: string): Promise<Transaction | undefined>;
   createTransaction(transaction: InsertTransaction): Promise<Transaction>;
+  updateTransaction(id: string, transaction: Partial<InsertTransaction>): Promise<Transaction | undefined>;
+  deleteTransaction(id: string): Promise<boolean>;
   createTransactionsBulk(transactions: InsertTransaction[]): Promise<Transaction[]>;
   assignEntityToTransaction(transactionId: string, entityId: string): Promise<Transaction | undefined>;
   assignCategoryToTransaction(transactionId: string, categoryId: string): Promise<Transaction | undefined>;
@@ -180,6 +194,66 @@ export class DatabaseStorage implements IStorage {
     }
   }
 
+  // Accounts
+  async getAccounts(): Promise<Account[]> {
+    return db.select().from(accounts).orderBy(accounts.name);
+  }
+
+  async getAccount(id: string): Promise<Account | undefined> {
+    const [account] = await db.select().from(accounts).where(eq(accounts.id, id));
+    return account || undefined;
+  }
+
+  async createAccount(insertAccount: InsertAccount): Promise<Account> {
+    const id = randomUUID();
+    const [account] = await db
+      .insert(accounts)
+      .values({
+        id,
+        name: insertAccount.name,
+        type: insertAccount.type as "bancário" | "numerário",
+        currency: insertAccount.currency || "EUR",
+        description: insertAccount.description || null,
+        balance: insertAccount.balance || 0,
+      })
+      .returning();
+    return account;
+  }
+
+  async updateAccount(id: string, insertAccount: InsertAccount): Promise<Account | undefined> {
+    const [account] = await db
+      .update(accounts)
+      .set({
+        name: insertAccount.name,
+        type: insertAccount.type as "bancário" | "numerário",
+        currency: insertAccount.currency || "EUR",
+        description: insertAccount.description || null,
+        balance: insertAccount.balance || 0,
+      })
+      .where(eq(accounts.id, id))
+      .returning();
+    return account || undefined;
+  }
+
+  async deleteAccount(id: string): Promise<boolean> {
+    const result = await db.delete(accounts).where(eq(accounts.id, id)).returning();
+    if (result.length === 0) return false;
+
+    // Remove account association from transactions
+    await db.update(transactions).set({ accountId: null }).where(eq(transactions.accountId, id));
+
+    return true;
+  }
+
+  async initializeDefaultAccounts(): Promise<void> {
+    const existing = await db.select().from(accounts);
+    if (existing.length === 0) {
+      for (const acc of defaultAccounts) {
+        await this.createAccount(acc);
+      }
+    }
+  }
+
   // Entities
   async getEntities(): Promise<EntityWithCategory[]> {
     const allEntities = await db.select().from(entities).orderBy(entities.name);
@@ -240,14 +314,17 @@ export class DatabaseStorage implements IStorage {
     const allTransactions = await db.select().from(transactions).orderBy(desc(transactions.date));
     const allEntities = await db.select().from(entities);
     const allCategories = await db.select().from(categories);
+    const allAccounts = await db.select().from(accounts);
 
     const entityMap = new Map(allEntities.map(e => [e.id, e]));
     const categoryMap = new Map(allCategories.map(c => [c.id, c]));
+    const accountMap = new Map(allAccounts.map(a => [a.id, a]));
 
     return allTransactions.map(tx => ({
       ...tx,
       entity: tx.entityId ? entityMap.get(tx.entityId) || null : null,
       category: tx.categoryId ? categoryMap.get(tx.categoryId) || null : null,
+      account: tx.accountId ? accountMap.get(tx.accountId) || null : null,
     }));
   }
 
@@ -263,6 +340,20 @@ export class DatabaseStorage implements IStorage {
       .values({ ...insertTransaction, id })
       .returning();
     return transaction;
+  }
+
+  async updateTransaction(id: string, updateData: Partial<InsertTransaction>): Promise<Transaction | undefined> {
+    const [transaction] = await db
+      .update(transactions)
+      .set(updateData)
+      .where(eq(transactions.id, id))
+      .returning();
+    return transaction || undefined;
+  }
+
+  async deleteTransaction(id: string): Promise<boolean> {
+    const result = await db.delete(transactions).where(eq(transactions.id, id)).returning();
+    return result.length > 0;
   }
 
   async createTransactionsBulk(insertTransactions: InsertTransaction[]): Promise<Transaction[]> {
@@ -286,6 +377,8 @@ export class DatabaseStorage implements IStorage {
           originalDescription: insertTx.originalDescription,
           entityId: resolvedEntityId,
           categoryId: resolvedCategoryId,
+          accountId: insertTx.accountId || null,
+          currency: insertTx.currency || "EUR",
         })
         .returning();
 
