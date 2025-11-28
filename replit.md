@@ -15,6 +15,9 @@ Preferred communication style: Simple, everyday language.
 ## Recent Changes
 
 ### November 2025
+- **Multi-Currency Accounts**: Added accounts management with support for bank (bancário) and cash (numerário) account types, with multiple currencies (EUR, USD, GBP, CHF, BRL)
+- **Manual Transaction CRUD**: Full transaction creation, editing, and deletion with inline entity creation during transaction entry
+- **Inline Entity Creation**: Ability to create new entities directly from the transaction form without leaving the dialog
 - **Database Persistence**: Migrated from in-memory storage to PostgreSQL with Drizzle ORM
 - **Category System**: Added expense categories with default Portuguese categories (Casa, Alimentação, Transportes, Saúde, Lazer, Educação, Serviços, Compras, Outros)
 - **Monthly Budgets**: Implemented budget tracking per category with progress bars, warnings at 80%, and alerts when exceeded
@@ -41,7 +44,8 @@ Preferred communication style: Simple, everyday language.
 
 **Pages**:
 - `/` - Dashboard with financial overview charts
-- `/movimentos` - Transaction list and management
+- `/movimentos` - Transaction list and management with manual CRUD
+- `/contas` - Multi-currency account management (bank/cash)
 - `/entidades` - Entity (creditor/debtor) management with pattern matching
 - `/categorias` - Category management with icons and colors
 - `/orcamentos` - Monthly budget management with progress tracking
@@ -90,23 +94,33 @@ Preferred communication style: Simple, everyday language.
    - Icon (text) - lucide icon name
    - Color (text) - hex color code
 
-2. **Entities Table**: Stores creditors and debtors
+2. **Accounts Table**: Bank accounts and cash
+   - ID (varchar, primary key)
+   - Name (text)
+   - Type (text enum: "bancário" or "numerário")
+   - Currency (text, default: "EUR") - supports EUR, USD, GBP, CHF, BRL
+   - Description (text, optional)
+   - Balance (real/float, default: 0)
+
+3. **Entities Table**: Stores creditors and debtors
    - ID (varchar, primary key)
    - Name (text)
    - Type (text enum: "credor" or "devedor")
    - Patterns (text array) - for automatic transaction matching
    - Category ID (varchar, foreign key to categories)
 
-3. **Transactions Table**: Bank movements
+4. **Transactions Table**: Bank movements
    - ID (varchar, primary key)
    - Date (text) - supports multiple formats
    - Description (text)
    - Amount (real/float)
-   - Entity ID (varchar, foreign key)
+   - Entity ID (varchar, foreign key, optional)
    - Original Description (text)
-   - Category ID (varchar, foreign key to categories)
+   - Category ID (varchar, foreign key to categories, optional)
+   - Account ID (varchar, foreign key to accounts, optional)
+   - Currency (text, default: "EUR")
 
-4. **Budgets Table**: Monthly spending limits
+5. **Budgets Table**: Monthly spending limits
    - ID (varchar, primary key)
    - Category ID (varchar, foreign key)
    - Year (integer)
