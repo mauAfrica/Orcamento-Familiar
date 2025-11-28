@@ -6,6 +6,7 @@ import {
   transactions,
   categories,
   budgets,
+  users,
   defaultCategories,
   type Entity,
   type InsertEntity,
@@ -22,9 +23,15 @@ import {
   type Budget,
   type InsertBudget,
   type BudgetWithDetails,
+  type User,
+  type UpsertUser,
 } from "@shared/schema";
 
 export interface IStorage {
+  // Users (required for Replit Auth)
+  getUser(id: string): Promise<User | undefined>;
+  upsertUser(user: UpsertUser): Promise<User>;
+
   // Categories
   getCategories(): Promise<Category[]>;
   getCategory(id: string): Promise<Category | undefined>;
@@ -102,6 +109,27 @@ export class DatabaseStorage implements IStorage {
     }
 
     return null;
+  }
+
+  // Users (required for Replit Auth)
+  async getUser(id: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
+  }
+
+  async upsertUser(userData: UpsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(userData)
+      .onConflictDoUpdate({
+        target: users.id,
+        set: {
+          ...userData,
+          updatedAt: new Date(),
+        },
+      })
+      .returning();
+    return user;
   }
 
   // Categories
