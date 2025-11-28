@@ -1,8 +1,8 @@
 // Format currency in Portuguese (Portugal) format
-export function formatCurrency(value: number): string {
+export function formatCurrency(value: number, currency: string = "EUR"): string {
   return new Intl.NumberFormat("pt-PT", {
     style: "currency",
-    currency: "EUR",
+    currency: currency,
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(value);

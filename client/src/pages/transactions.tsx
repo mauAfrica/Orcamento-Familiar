@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Label } from "@/components/ui/label";
 import {
   Table,
   TableBody,
@@ -22,33 +23,57 @@ import {
   DialogFooter,
 } from "@/components/ui/dialog";
 import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Search, Users, ArrowRightLeft, Plus } from "lucide-react";
+import { 
+  Search, 
+  Users, 
+  ArrowRightLeft, 
+  Plus, 
+  Pencil, 
+  Trash2,
+  Building,
+  UserPlus,
+} from "lucide-react";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import type { TransactionWithEntity, Entity } from "@shared/schema";
+import type { TransactionWithEntity, Entity, Account, Category, InsertEntity } from "@shared/schema";
 
 function TransactionRow({
   transaction,
-  onAssign,
+  accounts,
+  onEdit,
+  onDelete,
 }: {
   transaction: TransactionWithEntity;
-  onAssign: (transaction: TransactionWithEntity) => void;
+  accounts: Account[];
+  onEdit: (transaction: TransactionWithEntity) => void;
+  onDelete: (transaction: TransactionWithEntity) => void;
 }) {
   const isPositive = transaction.amount > 0;
+  const account = accounts.find(a => a.id === transaction.accountId);
 
   return (
-    <TableRow className="hover-elevate">
+    <TableRow className="hover-elevate" data-testid={`row-transaction-${transaction.id}`}>
       <TableCell className="font-medium whitespace-nowrap" data-testid={`text-date-${transaction.id}`}>
         {formatDate(transaction.date)}
       </TableCell>
-      <TableCell className="max-w-[300px] truncate" data-testid={`text-description-${transaction.id}`}>
+      <TableCell className="max-w-[250px] truncate" data-testid={`text-description-${transaction.id}`}>
         {transaction.description}
       </TableCell>
       <TableCell data-testid={`text-entity-${transaction.id}`}>
@@ -57,17 +82,23 @@ function TransactionRow({
             {transaction.entity.name}
           </Badge>
         ) : (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => onAssign(transaction)}
-            className="text-muted-foreground"
-            data-testid={`button-assign-${transaction.id}`}
-          >
-            <Plus className="h-3 w-3 mr-1" />
-            Associar
-          </Button>
+          <span className="text-muted-foreground text-sm">-</span>
         )}
+      </TableCell>
+      <TableCell data-testid={`text-account-${transaction.id}`}>
+        {account ? (
+          <div className="flex items-center gap-1">
+            <Building className="h-3 w-3 text-muted-foreground" />
+            <span className="text-sm truncate max-w-[100px]">{account.name}</span>
+          </div>
+        ) : (
+          <span className="text-muted-foreground text-sm">-</span>
+        )}
+      </TableCell>
+      <TableCell className="text-center" data-testid={`text-currency-${transaction.id}`}>
+        <Badge variant="outline" className="text-xs">
+          {transaction.currency || "EUR"}
+        </Badge>
       </TableCell>
       <TableCell
         className={`text-right font-semibold tabular-nums whitespace-nowrap ${
@@ -77,71 +108,297 @@ function TransactionRow({
         }`}
         data-testid={`text-amount-${transaction.id}`}
       >
-        {formatCurrency(transaction.amount)}
+        {formatCurrency(transaction.amount, transaction.currency || "EUR")}
+      </TableCell>
+      <TableCell>
+        <div className="flex items-center gap-1 justify-end">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => onEdit(transaction)}
+            data-testid={`button-edit-${transaction.id}`}
+          >
+            <Pencil className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => onDelete(transaction)}
+            className="text-destructive hover:text-destructive"
+            data-testid={`button-delete-${transaction.id}`}
+          >
+            <Trash2 className="h-4 w-4" />
+          </Button>
+        </div>
       </TableCell>
     </TableRow>
   );
 }
 
-function AssignEntityDialog({
+function TransactionDialog({
   open,
   onOpenChange,
   transaction,
   entities,
-  onAssign,
+  accounts,
+  categories,
+  onSave,
+  onCreateEntity,
   isPending,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  transaction: TransactionWithEntity | null;
+  transaction?: TransactionWithEntity | null;
   entities: Entity[];
-  onAssign: (entityId: string) => void;
+  accounts: Account[];
+  categories: Category[];
+  onSave: (data: any) => void;
+  onCreateEntity: (data: InsertEntity) => Promise<Entity>;
   isPending: boolean;
 }) {
-  const [selectedEntityId, setSelectedEntityId] = useState<string>("");
+  const [date, setDate] = useState("");
+  const [description, setDescription] = useState("");
+  const [amount, setAmount] = useState("");
+  const [entityId, setEntityId] = useState<string>("");
+  const [categoryId, setCategoryId] = useState<string>("");
+  const [accountId, setAccountId] = useState<string>("");
+  const [currency, setCurrency] = useState("EUR");
+  const [showNewEntity, setShowNewEntity] = useState(false);
+  const [newEntityName, setNewEntityName] = useState("");
+  const [newEntityType, setNewEntityType] = useState<"credor" | "devedor">("credor");
+  const [newEntityCategoryId, setNewEntityCategoryId] = useState<string>("");
+  const [creatingEntity, setCreatingEntity] = useState(false);
 
-  const handleAssign = () => {
-    if (selectedEntityId) {
-      onAssign(selectedEntityId);
+  const isEditing = !!transaction;
+
+  useEffect(() => {
+    if (open) {
+      if (transaction) {
+        setDate(transaction.date || "");
+        setDescription(transaction.description || "");
+        setAmount(transaction.amount?.toString() || "");
+        setEntityId(transaction.entityId || "");
+        setCategoryId(transaction.categoryId || "");
+        setAccountId(transaction.accountId || "");
+        setCurrency(transaction.currency || "EUR");
+      } else {
+        const today = new Date().toISOString().split('T')[0];
+        setDate(today);
+        setDescription("");
+        setAmount("");
+        setEntityId("");
+        setCategoryId("");
+        setAccountId(accounts[0]?.id || "");
+        setCurrency("EUR");
+      }
+      setShowNewEntity(false);
+      setNewEntityName("");
+      setNewEntityType("credor");
+      setNewEntityCategoryId("");
+    }
+  }, [open, transaction, accounts]);
+
+  const handleSave = () => {
+    if (date && description.trim() && amount) {
+      onSave({
+        date,
+        description: description.trim(),
+        amount: parseFloat(amount),
+        entityId: entityId || null,
+        categoryId: categoryId || null,
+        accountId: accountId || null,
+        currency,
+        originalDescription: transaction?.originalDescription || description.trim(),
+      });
     }
   };
 
+  const handleCreateEntity = async () => {
+    if (!newEntityName.trim()) return;
+    
+    setCreatingEntity(true);
+    try {
+      const newEntity = await onCreateEntity({
+        name: newEntityName.trim(),
+        type: newEntityType,
+        patterns: [],
+        categoryId: newEntityCategoryId || null,
+      });
+      setEntityId(newEntity.id);
+      setShowNewEntity(false);
+      setNewEntityName("");
+    } catch (error) {
+      // Error handled in parent
+    } finally {
+      setCreatingEntity(false);
+    }
+  };
+
+  const currencyOptions = ["EUR", "USD", "GBP", "CHF", "BRL"];
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>Associar Entidade</DialogTitle>
+          <DialogTitle>{isEditing ? "Editar Movimento" : "Novo Movimento"}</DialogTitle>
           <DialogDescription>
-            Selecione a entidade para associar a este movimento
+            {isEditing
+              ? "Atualize as informações do movimento"
+              : "Crie um novo movimento manualmente"}
           </DialogDescription>
         </DialogHeader>
 
-        {transaction && (
-          <div className="space-y-4">
-            <div className="p-4 rounded-md bg-muted/50">
-              <p className="text-sm text-muted-foreground mb-1">Descrição</p>
-              <p className="font-medium">{transaction.description}</p>
-              <p className="text-sm text-muted-foreground mt-2 mb-1">Valor</p>
-              <p
-                className={`font-semibold tabular-nums ${
-                  transaction.amount > 0
-                    ? "text-green-600 dark:text-green-400"
-                    : "text-red-600 dark:text-red-400"
-                }`}
-              >
-                {formatCurrency(transaction.amount)}
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-4">
+            <div className="space-y-2">
+              <Label htmlFor="date">Data</Label>
+              <Input
+                id="date"
+                type="date"
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                data-testid="input-transaction-date"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="amount">Valor</Label>
+              <Input
+                id="amount"
+                type="number"
+                step="0.01"
+                value={amount}
+                onChange={(e) => setAmount(e.target.value)}
+                placeholder="Ex: -50.00"
+                data-testid="input-transaction-amount"
+              />
+              <p className="text-xs text-muted-foreground">
+                Use valor negativo para despesas
               </p>
             </div>
+          </div>
 
+          <div className="space-y-2">
+            <Label htmlFor="description">Descrição</Label>
+            <Input
+              id="description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Ex: Compras supermercado"
+              data-testid="input-transaction-description"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2">
-              <label className="text-sm font-medium">Entidade</label>
-              <Select value={selectedEntityId} onValueChange={setSelectedEntityId}>
-                <SelectTrigger data-testid="select-entity">
-                  <SelectValue placeholder="Selecione uma entidade" />
+              <Label>Conta</Label>
+              <Select value={accountId} onValueChange={setAccountId}>
+                <SelectTrigger data-testid="select-transaction-account">
+                  <SelectValue placeholder="Selecione conta" />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value="">Sem conta</SelectItem>
+                  {accounts.map((account) => (
+                    <SelectItem key={account.id} value={account.id}>
+                      {account.name} ({account.currency})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-2">
+              <Label>Moeda</Label>
+              <Select value={currency} onValueChange={setCurrency}>
+                <SelectTrigger data-testid="select-transaction-currency">
+                  <SelectValue placeholder="Moeda" />
+                </SelectTrigger>
+                <SelectContent>
+                  {currencyOptions.map((curr) => (
+                    <SelectItem key={curr} value={curr}>
+                      {curr}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <Label>Entidade</Label>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setShowNewEntity(!showNewEntity)}
+                data-testid="button-toggle-new-entity"
+              >
+                <UserPlus className="h-4 w-4 mr-1" />
+                {showNewEntity ? "Cancelar" : "Nova"}
+              </Button>
+            </div>
+            
+            {showNewEntity ? (
+              <div className="space-y-3 p-3 border rounded-md bg-muted/30">
+                <div className="space-y-2">
+                  <Label htmlFor="newEntityName">Nome da Entidade</Label>
+                  <Input
+                    id="newEntityName"
+                    value={newEntityName}
+                    onChange={(e) => setNewEntityName(e.target.value)}
+                    placeholder="Ex: Supermercado X"
+                    data-testid="input-new-entity-name"
+                  />
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-2">
+                    <Label>Tipo</Label>
+                    <Select value={newEntityType} onValueChange={(v: "credor" | "devedor") => setNewEntityType(v)}>
+                      <SelectTrigger data-testid="select-new-entity-type">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="credor">Credor</SelectItem>
+                        <SelectItem value="devedor">Devedor</SelectItem>
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-2">
+                    <Label>Categoria</Label>
+                    <Select value={newEntityCategoryId} onValueChange={setNewEntityCategoryId}>
+                      <SelectTrigger data-testid="select-new-entity-category">
+                        <SelectValue placeholder="Opcional" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="">Sem categoria</SelectItem>
+                        {categories.map((cat) => (
+                          <SelectItem key={cat.id} value={cat.id}>
+                            {cat.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                </div>
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={handleCreateEntity}
+                  disabled={!newEntityName.trim() || creatingEntity}
+                  className="w-full"
+                  data-testid="button-create-entity"
+                >
+                  {creatingEntity ? "A criar..." : "Criar Entidade"}
+                </Button>
+              </div>
+            ) : (
+              <Select value={entityId} onValueChange={setEntityId}>
+                <SelectTrigger data-testid="select-transaction-entity">
+                  <SelectValue placeholder="Selecione entidade (opcional)" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="">Sem entidade</SelectItem>
                   {entities.map((entity) => (
-                    <SelectItem key={entity.id} value={entity.id} data-testid={`select-entity-option-${entity.id}`}>
+                    <SelectItem key={entity.id} value={entity.id}>
                       <div className="flex items-center gap-2">
                         <span>{entity.name}</span>
                         <Badge variant="outline" className="text-xs">
@@ -152,20 +409,37 @@ function AssignEntityDialog({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            )}
           </div>
-        )}
+
+          <div className="space-y-2">
+            <Label>Categoria</Label>
+            <Select value={categoryId} onValueChange={setCategoryId}>
+              <SelectTrigger data-testid="select-transaction-category">
+                <SelectValue placeholder="Selecione categoria (opcional)" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="">Sem categoria</SelectItem>
+                {categories.map((cat) => (
+                  <SelectItem key={cat.id} value={cat.id}>
+                    {cat.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
 
         <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} data-testid="button-cancel-assign">
+          <Button variant="outline" onClick={() => onOpenChange(false)} data-testid="button-cancel-transaction">
             Cancelar
           </Button>
           <Button
-            onClick={handleAssign}
-            disabled={!selectedEntityId || isPending}
-            data-testid="button-confirm-assign"
+            onClick={handleSave}
+            disabled={!date || !description.trim() || !amount || isPending}
+            data-testid="button-save-transaction"
           >
-            {isPending ? "A associar..." : "Associar"}
+            {isPending ? "A guardar..." : isEditing ? "Guardar Alterações" : "Criar Movimento"}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -176,7 +450,9 @@ function AssignEntityDialog({
 export default function Transactions() {
   const [searchTerm, setSearchTerm] = useState("");
   const [filterEntity, setFilterEntity] = useState<string>("all");
-  const [assignDialogOpen, setAssignDialogOpen] = useState(false);
+  const [filterAccount, setFilterAccount] = useState<string>("all");
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState<TransactionWithEntity | null>(null);
   const { toast } = useToast();
 
@@ -188,41 +464,135 @@ export default function Transactions() {
     queryKey: ["/api/entities"],
   });
 
-  const assignMutation = useMutation({
-    mutationFn: async ({ transactionId, entityId }: { transactionId: string; entityId: string }) => {
-      return apiRequest("PATCH", `/api/transactions/${transactionId}/assign`, { entityId });
+  const { data: accounts } = useQuery<Account[]>({
+    queryKey: ["/api/accounts"],
+  });
+
+  const { data: categories } = useQuery<Category[]>({
+    queryKey: ["/api/categories"],
+  });
+
+  const createMutation = useMutation({
+    mutationFn: async (data: any) => {
+      return apiRequest("POST", "/api/transactions", data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/transactions"] });
       queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
-      setAssignDialogOpen(false);
+      setDialogOpen(false);
       setSelectedTransaction(null);
       toast({
-        title: "Entidade associada",
-        description: "O movimento foi associado à entidade com sucesso.",
+        title: "Movimento criado",
+        description: "O movimento foi criado com sucesso.",
       });
     },
     onError: () => {
       toast({
         title: "Erro",
-        description: "Não foi possível associar a entidade ao movimento.",
+        description: "Não foi possível criar o movimento.",
         variant: "destructive",
       });
     },
   });
 
-  const handleAssign = (transaction: TransactionWithEntity) => {
-    setSelectedTransaction(transaction);
-    setAssignDialogOpen(true);
+  const updateMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: any }) => {
+      return apiRequest("PATCH", `/api/transactions/${id}`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/transactions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
+      setDialogOpen(false);
+      setSelectedTransaction(null);
+      toast({
+        title: "Movimento atualizado",
+        description: "O movimento foi atualizado com sucesso.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Erro",
+        description: "Não foi possível atualizar o movimento.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return apiRequest("DELETE", `/api/transactions/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/transactions"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
+      setDeleteDialogOpen(false);
+      setSelectedTransaction(null);
+      toast({
+        title: "Movimento eliminado",
+        description: "O movimento foi eliminado com sucesso.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Erro",
+        description: "Não foi possível eliminar o movimento.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const createEntityMutation = useMutation({
+    mutationFn: async (data: InsertEntity) => {
+      const response = await apiRequest("POST", "/api/entities", data);
+      return response.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/entities"] });
+      toast({
+        title: "Entidade criada",
+        description: "A nova entidade foi criada com sucesso.",
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Erro",
+        description: "Não foi possível criar a entidade.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleCreate = () => {
+    setSelectedTransaction(null);
+    setDialogOpen(true);
   };
 
-  const handleConfirmAssign = (entityId: string) => {
+  const handleEdit = (transaction: TransactionWithEntity) => {
+    setSelectedTransaction(transaction);
+    setDialogOpen(true);
+  };
+
+  const handleDelete = (transaction: TransactionWithEntity) => {
+    setSelectedTransaction(transaction);
+    setDeleteDialogOpen(true);
+  };
+
+  const handleSave = (data: any) => {
     if (selectedTransaction) {
-      assignMutation.mutate({
-        transactionId: selectedTransaction.id,
-        entityId,
-      });
+      updateMutation.mutate({ id: selectedTransaction.id, data });
+    } else {
+      createMutation.mutate(data);
     }
+  };
+
+  const handleConfirmDelete = () => {
+    if (selectedTransaction) {
+      deleteMutation.mutate(selectedTransaction.id);
+    }
+  };
+
+  const handleCreateEntity = async (data: InsertEntity): Promise<Entity> => {
+    return createEntityMutation.mutateAsync(data);
   };
 
   const filteredTransactions = transactions?.filter((t) => {
@@ -232,16 +602,25 @@ export default function Transactions() {
     const matchesEntity =
       filterEntity === "all" ||
       (filterEntity === "unassigned" ? !t.entityId : t.entityId === filterEntity);
-    return matchesSearch && matchesEntity;
+    const matchesAccount =
+      filterAccount === "all" ||
+      (filterAccount === "unassigned" ? !t.accountId : t.accountId === filterAccount);
+    return matchesSearch && matchesEntity && matchesAccount;
   });
 
   return (
     <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-6">
-      <div>
-        <h1 className="text-3xl font-semibold" data-testid="text-page-title">Movimentos</h1>
-        <p className="text-muted-foreground mt-1">
-          Visualize e gerencie todos os movimentos bancários
-        </p>
+      <div className="flex items-center justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="text-3xl font-semibold" data-testid="text-page-title">Movimentos</h1>
+          <p className="text-muted-foreground mt-1">
+            Visualize e gerencie todos os movimentos bancários
+          </p>
+        </div>
+        <Button onClick={handleCreate} data-testid="button-new-transaction">
+          <Plus className="h-4 w-4 mr-2" />
+          Novo Movimento
+        </Button>
       </div>
 
       <Card>
@@ -264,11 +643,26 @@ export default function Transactions() {
                 <SelectValue placeholder="Filtrar entidade" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Todas</SelectItem>
-                <SelectItem value="unassigned">Não associados</SelectItem>
+                <SelectItem value="all">Todas Entidades</SelectItem>
+                <SelectItem value="unassigned">Sem Entidade</SelectItem>
                 {entities?.map((entity) => (
                   <SelectItem key={entity.id} value={entity.id}>
                     {entity.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={filterAccount} onValueChange={setFilterAccount}>
+              <SelectTrigger className="w-[180px]" data-testid="select-filter-account">
+                <Building className="h-4 w-4 mr-2 text-muted-foreground" />
+                <SelectValue placeholder="Filtrar conta" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todas Contas</SelectItem>
+                <SelectItem value="unassigned">Sem Conta</SelectItem>
+                {accounts?.map((account) => (
+                  <SelectItem key={account.id} value={account.id}>
+                    {account.name}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -285,44 +679,91 @@ export default function Transactions() {
           ) : !filteredTransactions || filteredTransactions.length === 0 ? (
             <div className="text-center py-12">
               <ArrowRightLeft className="h-12 w-12 mx-auto text-muted-foreground mb-4 opacity-50" />
-              <p className="text-muted-foreground">
-                {searchTerm || filterEntity !== "all"
+              <p className="text-muted-foreground mb-4">
+                {searchTerm || filterEntity !== "all" || filterAccount !== "all"
                   ? "Nenhum movimento encontrado com os filtros aplicados"
-                  : "Ainda não há movimentos. Carregue um ficheiro CSV para começar."}
+                  : "Ainda não há movimentos."}
               </p>
+              {!searchTerm && filterEntity === "all" && filterAccount === "all" && (
+                <Button onClick={handleCreate}>
+                  <Plus className="h-4 w-4 mr-2" />
+                  Criar Movimento
+                </Button>
+              )}
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-[120px]">Data</TableHead>
-                  <TableHead>Descrição</TableHead>
-                  <TableHead className="w-[180px]">Entidade</TableHead>
-                  <TableHead className="w-[140px] text-right">Valor</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredTransactions.map((transaction) => (
-                  <TransactionRow
-                    key={transaction.id}
-                    transaction={transaction}
-                    onAssign={handleAssign}
-                  />
-                ))}
-              </TableBody>
-            </Table>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-[100px]">Data</TableHead>
+                    <TableHead>Descrição</TableHead>
+                    <TableHead className="w-[140px]">Entidade</TableHead>
+                    <TableHead className="w-[120px]">Conta</TableHead>
+                    <TableHead className="w-[70px] text-center">Moeda</TableHead>
+                    <TableHead className="w-[120px] text-right">Valor</TableHead>
+                    <TableHead className="w-[80px]"></TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredTransactions.map((transaction) => (
+                    <TransactionRow
+                      key={transaction.id}
+                      transaction={transaction}
+                      accounts={accounts || []}
+                      onEdit={handleEdit}
+                      onDelete={handleDelete}
+                    />
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </CardContent>
       </Card>
 
-      <AssignEntityDialog
-        open={assignDialogOpen}
-        onOpenChange={setAssignDialogOpen}
+      <TransactionDialog
+        open={dialogOpen}
+        onOpenChange={setDialogOpen}
         transaction={selectedTransaction}
         entities={entities || []}
-        onAssign={handleConfirmAssign}
-        isPending={assignMutation.isPending}
+        accounts={accounts || []}
+        categories={categories || []}
+        onSave={handleSave}
+        onCreateEntity={handleCreateEntity}
+        isPending={createMutation.isPending || updateMutation.isPending}
       />
+
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Eliminar Movimento</AlertDialogTitle>
+            <AlertDialogDescription>
+              Tem a certeza que deseja eliminar este movimento? Esta ação não pode ser desfeita.
+              <div className="mt-3 p-3 rounded-md bg-muted/50">
+                <p className="text-sm font-medium">{selectedTransaction?.description}</p>
+                <p className={`text-sm font-semibold tabular-nums mt-1 ${
+                  selectedTransaction && selectedTransaction.amount > 0
+                    ? "text-green-600 dark:text-green-400"
+                    : "text-red-600 dark:text-red-400"
+                }`}>
+                  {selectedTransaction && formatCurrency(selectedTransaction.amount, selectedTransaction.currency || "EUR")}
+                </p>
+              </div>
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-cancel-delete">Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={handleConfirmDelete}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="button-confirm-delete"
+            >
+              {deleteMutation.isPending ? "A eliminar..." : "Eliminar"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
