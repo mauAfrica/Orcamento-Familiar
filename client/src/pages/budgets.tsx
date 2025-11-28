@@ -84,9 +84,9 @@ const MONTHS_PT = [
 ];
 
 function formatCurrency(value: number): string {
-  return new Intl.NumberFormat("pt-PT", {
+  return new Intl.NumberFormat("pt-AO", {
     style: "currency",
-    currency: "EUR",
+    currency: "AOA",
   }).format(value);
 }
 
@@ -273,7 +273,7 @@ function BudgetDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="amount">Limite Mensal (EUR)</Label>
+            <Label htmlFor="amount">Limite Mensal (AOA)</Label>
             <Input
               id="amount"
               type="number"

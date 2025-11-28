@@ -212,7 +212,7 @@ export class DatabaseStorage implements IStorage {
         id,
         name: insertAccount.name,
         type: insertAccount.type as "bancário" | "numerário",
-        currency: insertAccount.currency || "EUR",
+        currency: insertAccount.currency || "AOA",
         description: insertAccount.description || null,
         balance: insertAccount.balance || 0,
       })
@@ -226,7 +226,7 @@ export class DatabaseStorage implements IStorage {
       .set({
         name: insertAccount.name,
         type: insertAccount.type as "bancário" | "numerário",
-        currency: insertAccount.currency || "EUR",
+        currency: insertAccount.currency || "AOA",
         description: insertAccount.description || null,
         balance: insertAccount.balance || 0,
       })
@@ -378,7 +378,7 @@ export class DatabaseStorage implements IStorage {
           entityId: resolvedEntityId,
           categoryId: resolvedCategoryId,
           accountId: insertTx.accountId || null,
-          currency: insertTx.currency || "EUR",
+          currency: insertTx.currency || "AOA",
         })
         .returning();
 

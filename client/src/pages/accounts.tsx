@@ -50,10 +50,10 @@ const accountTypeOptions = [
   { value: "numerário", label: "Numerário (Caixa)", Icon: Banknote },
 ];
 
-const currencyOptions = ["EUR", "USD", "GBP", "CHF", "BRL"];
+const currencyOptions = ["AOA", "USD", "EUR", "GBP", "CHF", "BRL", "ZAR", "CNY", "JPY"];
 
-function formatCurrency(amount: number, currency: string = "EUR") {
-  return new Intl.NumberFormat("pt-PT", {
+function formatCurrency(amount: number, currency: string = "AOA") {
+  return new Intl.NumberFormat("pt-AO", {
     style: "currency",
     currency: currency,
   }).format(amount);
@@ -140,7 +140,7 @@ function AccountDialog({
 }) {
   const [name, setName] = useState(account?.name || "");
   const [type, setType] = useState<string>(account?.type || "bancário");
-  const [currency, setCurrency] = useState(account?.currency || "EUR");
+  const [currency, setCurrency] = useState(account?.currency || "AOA");
   const [description, setDescription] = useState(account?.description || "");
   const [balance, setBalance] = useState(account?.balance?.toString() || "0");
 
@@ -149,7 +149,7 @@ function AccountDialog({
   const resetForm = () => {
     setName(account?.name || "");
     setType(account?.type || "bancário");
-    setCurrency(account?.currency || "EUR");
+    setCurrency(account?.currency || "AOA");
     setDescription(account?.description || "");
     setBalance(account?.balance?.toString() || "0");
   };

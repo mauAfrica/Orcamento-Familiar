@@ -53,7 +53,7 @@ export const accounts = pgTable("accounts", {
   id: varchar("id").primaryKey(),
   name: text("name").notNull(),
   type: text("type").notNull().$type<AccountType>(),
-  currency: text("currency").notNull().default("EUR"),
+  currency: text("currency").notNull().default("AOA"),
   description: text("description"),
   balance: real("balance").notNull().default(0),
 });
@@ -85,7 +85,7 @@ export const transactions = pgTable("transactions", {
   originalDescription: text("original_description").notNull(),
   categoryId: varchar("category_id"),
   accountId: varchar("account_id"),
-  currency: text("currency").notNull().default("EUR"),
+  currency: text("currency").notNull().default("AOA"),
 });
 
 export const insertTransactionSchema = createInsertSchema(transactions).omit({ id: true });
@@ -190,12 +190,12 @@ export const defaultCategories = [
   { name: "Outros", icon: "folder", color: "#71717a" },
 ];
 
-// Default accounts for initial setup
+// Default accounts for initial setup (Angola - AKZ as primary currency)
 export const defaultAccounts = [
-  { name: "Conta Principal", type: "bancário" as AccountType, currency: "EUR", description: "Conta bancária principal" },
-  { name: "Numerário", type: "numerário" as AccountType, currency: "EUR", description: "Dinheiro em caixa" },
+  { name: "Conta Principal", type: "bancário" as AccountType, currency: "AOA", description: "Conta bancária principal" },
+  { name: "Numerário", type: "numerário" as AccountType, currency: "AOA", description: "Dinheiro em caixa" },
 ];
 
-// Common currencies
-export const currencies = ["EUR", "USD", "GBP", "CHF", "BRL"] as const;
+// Supported currencies (AOA/Kwanza Angolano as primary, plus common international currencies)
+export const currencies = ["AOA", "USD", "EUR", "GBP", "CHF", "BRL", "ZAR", "CNY", "JPY"] as const;
 export type Currency = typeof currencies[number];

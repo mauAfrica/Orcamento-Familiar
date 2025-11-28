@@ -97,7 +97,7 @@ function TransactionRow({
       </TableCell>
       <TableCell className="text-center" data-testid={`text-currency-${transaction.id}`}>
         <Badge variant="outline" className="text-xs">
-          {transaction.currency || "EUR"}
+          {transaction.currency || "AOA"}
         </Badge>
       </TableCell>
       <TableCell
@@ -108,7 +108,7 @@ function TransactionRow({
         }`}
         data-testid={`text-amount-${transaction.id}`}
       >
-        {formatCurrency(transaction.amount, transaction.currency || "EUR")}
+        {formatCurrency(transaction.amount, transaction.currency || "AOA")}
       </TableCell>
       <TableCell>
         <div className="flex items-center gap-1 justify-end">
@@ -162,7 +162,7 @@ function TransactionDialog({
   const [entityId, setEntityId] = useState<string>("");
   const [categoryId, setCategoryId] = useState<string>("");
   const [accountId, setAccountId] = useState<string>("");
-  const [currency, setCurrency] = useState("EUR");
+  const [currency, setCurrency] = useState("AOA");
   const [showNewEntity, setShowNewEntity] = useState(false);
   const [newEntityName, setNewEntityName] = useState("");
   const [newEntityType, setNewEntityType] = useState<"credor" | "devedor">("credor");
@@ -180,7 +180,7 @@ function TransactionDialog({
         setEntityId(transaction.entityId || "");
         setCategoryId(transaction.categoryId || "");
         setAccountId(transaction.accountId || "");
-        setCurrency(transaction.currency || "EUR");
+        setCurrency(transaction.currency || "AOA");
       } else {
         const today = new Date().toISOString().split('T')[0];
         setDate(today);
@@ -189,7 +189,7 @@ function TransactionDialog({
         setEntityId("");
         setCategoryId("");
         setAccountId(accounts[0]?.id || "");
-        setCurrency("EUR");
+        setCurrency("AOA");
       }
       setShowNewEntity(false);
       setNewEntityName("");
@@ -234,7 +234,7 @@ function TransactionDialog({
     }
   };
 
-  const currencyOptions = ["EUR", "USD", "GBP", "CHF", "BRL"];
+  const currencyOptions = ["AOA", "USD", "EUR", "GBP", "CHF", "BRL", "ZAR", "CNY", "JPY"];
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -747,7 +747,7 @@ export default function Transactions() {
                     ? "text-green-600 dark:text-green-400"
                     : "text-red-600 dark:text-red-400"
                 }`}>
-                  {selectedTransaction && formatCurrency(selectedTransaction.amount, selectedTransaction.currency || "EUR")}
+                  {selectedTransaction && formatCurrency(selectedTransaction.amount, selectedTransaction.currency || "AOA")}
                 </p>
               </div>
             </AlertDialogDescription>

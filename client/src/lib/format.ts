@@ -1,6 +1,6 @@
-// Format currency in Portuguese (Portugal) format
-export function formatCurrency(value: number, currency: string = "EUR"): string {
-  return new Intl.NumberFormat("pt-PT", {
+// Format currency in Portuguese format (Angola locale)
+export function formatCurrency(value: number, currency: string = "AOA"): string {
+  return new Intl.NumberFormat("pt-AO", {
     style: "currency",
     currency: currency,
     minimumFractionDigits: 2,

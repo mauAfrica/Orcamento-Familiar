@@ -63,9 +63,9 @@ const MONTHS_PT = [
 ];
 
 function formatCurrency(value: number): string {
-  return new Intl.NumberFormat("pt-PT", {
+  return new Intl.NumberFormat("pt-AO", {
     style: "currency",
-    currency: "EUR",
+    currency: "AOA",
   }).format(value);
 }
 

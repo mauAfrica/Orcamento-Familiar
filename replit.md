@@ -4,7 +4,7 @@
 
 This is a family budget management application designed to help users track their finances by uploading bank statement CSV files, categorizing transactions, and associating them with creditors and debtors (entities). The application provides a dashboard with financial insights, transaction management, entity management, monthly budgets, and report export capabilities.
 
-**Primary Language**: Portuguese (Portugal)
+**Primary Language**: Portuguese (Angola)
 
 **Core Purpose**: Enable families to manage their budget by importing bank transactions, automatically recognizing entities through pattern matching, tracking spending against monthly budgets, and generating financial reports.
 
@@ -56,7 +56,7 @@ Preferred communication style: Simple, everyday language.
 - Typography: Inter font family via Google Fonts CDN for clarity
 - Spacing system: Tailwind units (2, 4, 6, 8, 12, 16) for consistency
 - Monospaced numbers (tabular-nums) for financial amounts
-- Portuguese locale for currency (EUR) and date formatting
+- Angolan locale (pt-AO) for currency (AOA) and date formatting
 - Progressive disclosure pattern for complex features
 
 ### Backend Architecture
@@ -98,7 +98,7 @@ Preferred communication style: Simple, everyday language.
    - ID (varchar, primary key)
    - Name (text)
    - Type (text enum: "bancário" or "numerário")
-   - Currency (text, default: "EUR") - supports EUR, USD, GBP, CHF, BRL
+   - Currency (text, default: "AOA") - supports AOA, USD, EUR, GBP, CHF, BRL, ZAR, CNY, JPY
    - Description (text, optional)
    - Balance (real/float, default: 0)
 
@@ -118,7 +118,7 @@ Preferred communication style: Simple, everyday language.
    - Original Description (text)
    - Category ID (varchar, foreign key to categories, optional)
    - Account ID (varchar, foreign key to accounts, optional)
-   - Currency (text, default: "EUR")
+   - Currency (text, default: "AOA")
 
 5. **Budgets Table**: Monthly spending limits
    - ID (varchar, primary key)
