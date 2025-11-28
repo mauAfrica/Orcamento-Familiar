@@ -13,6 +13,7 @@ import Dashboard from "@/pages/dashboard";
 import Transactions from "@/pages/transactions";
 import Entities from "@/pages/entities";
 import Categories from "@/pages/categories";
+import Accounts from "@/pages/accounts";
 import Budgets from "@/pages/budgets";
 import Reports from "@/pages/reports";
 import UploadPage from "@/pages/upload";
@@ -26,6 +27,7 @@ function AuthenticatedRouter() {
       <Route path="/movimentos" component={Transactions} />
       <Route path="/entidades" component={Entities} />
       <Route path="/categorias" component={Categories} />
+      <Route path="/contas" component={Accounts} />
       <Route path="/orcamentos" component={Budgets} />
       <Route path="/relatorios" component={Reports} />
       <Route path="/carregar" component={UploadPage} />
