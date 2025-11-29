@@ -360,6 +360,21 @@ export async function registerRoutes(
     }
   });
 
+  // Re-recognize entities in existing transactions (admin and user can trigger)
+  app.post("/api/entities/recognize", isAuthenticated, canEdit, async (_req, res) => {
+    try {
+      const result = await storage.recognizeEntities();
+      res.json({
+        recognized: result.recognized,
+        total: result.total,
+        message: `${result.recognized} de ${result.total} movimentos foram reconhecidos.`,
+      });
+    } catch (error) {
+      console.error("Error recognizing entities:", error);
+      res.status(500).json({ error: "Falha ao reconhecer entidades" });
+    }
+  });
+
   // ==================== TRANSACTIONS ====================
 
   // Get all transactions (all roles can view)
