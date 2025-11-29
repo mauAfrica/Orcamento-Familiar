@@ -634,6 +634,17 @@ export async function registerRoutes(
     }
   });
 
+  // Get monthly expenses by category (all roles can view)
+  app.get("/api/stats/monthly-category", isAuthenticated, canView, async (_req, res) => {
+    try {
+      const summary = await storage.getMonthlyCategoryExpenses();
+      res.json(summary);
+    } catch (error) {
+      console.error("Error fetching monthly category expenses:", error);
+      res.status(500).json({ error: "Failed to fetch monthly category expenses" });
+    }
+  });
+
   // Get entity summary (all roles can view)
   app.get("/api/stats/entities", isAuthenticated, canView, async (_req, res) => {
     try {
@@ -670,6 +681,22 @@ export async function registerRoutes(
     } catch (error) {
       console.error("Error fetching budgets:", error);
       res.status(500).json({ error: "Failed to fetch budgets" });
+    }
+  });
+
+  // Get all budgets for a year (all roles can view)
+  app.get("/api/budgets/year/:year", isAuthenticated, canView, async (req, res) => {
+    try {
+      const year = parseInt(req.params.year);
+      if (isNaN(year)) {
+        return res.status(400).json({ error: "Invalid year" });
+      }
+
+      const budgets = await storage.getBudgetsForYear(year);
+      res.json(budgets);
+    } catch (error) {
+      console.error("Error fetching yearly budgets:", error);
+      res.status(500).json({ error: "Failed to fetch yearly budgets" });
     }
   });
 

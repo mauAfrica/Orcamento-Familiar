@@ -40,6 +40,7 @@ import {
   Trash2,
   Search,
   Banknote,
+  RefreshCcw,
 } from "lucide-react";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -371,6 +372,28 @@ export default function Accounts() {
     },
   });
 
+  const [isRecalculating, setIsRecalculating] = useState(false);
+
+  const handleRecalculateBalances = async () => {
+    setIsRecalculating(true);
+    try {
+      await queryClient.invalidateQueries({ queryKey: ["/api/accounts/balances"] });
+      await queryClient.refetchQueries({ queryKey: ["/api/accounts/balances"] });
+      toast({
+        title: "Saldos atualizados",
+        description: "Os saldos foram recalculados com sucesso.",
+      });
+    } catch (error) {
+      toast({
+        title: "Erro",
+        description: "Não foi possível recalcular os saldos.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsRecalculating(false);
+    }
+  };
+
   const handleCreate = () => {
     setSelectedAccount(null);
     setDialogOpen(true);
@@ -441,8 +464,20 @@ export default function Accounts() {
                   </p>
                 </div>
               </div>
-              <div className="text-sm text-muted-foreground">
-                {accounts.length} {accounts.length === 1 ? "conta" : "contas"}
+              <div className="flex items-center gap-4">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={handleRecalculateBalances}
+                  disabled={isRecalculating}
+                  data-testid="button-recalculate-balances"
+                >
+                  <RefreshCcw className={`h-4 w-4 mr-2 ${isRecalculating ? "animate-spin" : ""}`} />
+                  {isRecalculating ? "A calcular..." : "Recalcular Saldos"}
+                </Button>
+                <div className="text-sm text-muted-foreground">
+                  {accounts.length} {accounts.length === 1 ? "conta" : "contas"}
+                </div>
               </div>
             </div>
           </CardContent>

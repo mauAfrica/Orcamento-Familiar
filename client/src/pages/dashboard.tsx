@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TrendingUp, TrendingDown, Wallet, ArrowRightLeft, CheckCircle, AlertCircle } from "lucide-react";
 import { formatCurrency, formatMonth } from "@/lib/format";
-import type { DashboardStats, MonthlySummary, EntitySummary } from "@shared/schema";
+import type { DashboardStats, MonthlyCategoryExpenses, EntitySummary } from "@shared/schema";
 import {
   BarChart,
   Bar,
@@ -75,7 +75,7 @@ function StatsCard({
   );
 }
 
-function MonthlyChart({ data, isLoading }: { data?: MonthlySummary[]; isLoading: boolean }) {
+function MonthlyChart({ data, isLoading }: { data?: MonthlyCategoryExpenses[]; isLoading: boolean }) {
   if (isLoading) {
     return (
       <Card>
@@ -106,20 +106,41 @@ function MonthlyChart({ data, isLoading }: { data?: MonthlySummary[]; isLoading:
     );
   }
 
-  const chartData = data.map((item) => ({
-    ...item,
-    monthLabel: formatMonth(item.month),
-    expenses: Math.abs(item.expenses),
-  }));
+  const allCategories = new Map<string, { name: string; color: string }>();
+  data.forEach(month => {
+    if (month.categories && Array.isArray(month.categories)) {
+      month.categories.forEach(cat => {
+        if (!allCategories.has(cat.categoryId)) {
+          allCategories.set(cat.categoryId, { name: cat.categoryName, color: cat.categoryColor });
+        }
+      });
+    }
+  });
+
+  const chartData = data.map((item) => {
+    const row: Record<string, any> = {
+      month: item.month,
+      monthLabel: formatMonth(item.month),
+      income: item.income,
+    };
+    if (item.categories && Array.isArray(item.categories)) {
+      item.categories.forEach(cat => {
+        row[cat.categoryId] = cat.expenses;
+      });
+    }
+    return row;
+  });
+
+  const categoryEntries = Array.from(allCategories.entries());
 
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-lg font-medium">Despesas e Receitas Mensais</CardTitle>
       </CardHeader>
-      <CardContent className="h-[300px]">
+      <CardContent className="h-[350px]">
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={chartData} margin={{ top: 5, right: 20, left: 10, bottom: 5 }}>
+          <BarChart data={chartData} margin={{ top: 5, right: 20, left: 10, bottom: 60 }}>
             <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
             <XAxis 
               dataKey="monthLabel" 
@@ -127,12 +148,15 @@ function MonthlyChart({ data, isLoading }: { data?: MonthlySummary[]; isLoading:
               className="text-muted-foreground"
             />
             <YAxis
-              tickFormatter={(value) => `€${value}`}
+              tickFormatter={(value) => `${value}`}
               tick={{ fontSize: 12 }}
               className="text-muted-foreground"
             />
             <Tooltip
-              formatter={(value: number) => formatCurrency(value)}
+              formatter={(value: number, name: string) => {
+                const categoryInfo = allCategories.get(name);
+                return [formatCurrency(value), categoryInfo?.name || name];
+              }}
               labelFormatter={(label) => label}
               contentStyle={{
                 backgroundColor: "hsl(var(--popover))",
@@ -140,8 +164,25 @@ function MonthlyChart({ data, isLoading }: { data?: MonthlySummary[]; isLoading:
                 borderRadius: "var(--radius)",
               }}
             />
-            <Bar dataKey="income" name="Receitas" fill="hsl(var(--chart-1))" radius={[4, 4, 0, 0]} />
-            <Bar dataKey="expenses" name="Despesas" fill="hsl(var(--chart-5))" radius={[4, 4, 0, 0]} />
+            <Legend 
+              wrapperStyle={{ paddingTop: 10 }}
+              formatter={(value: string) => {
+                if (value === "income") return "Receitas";
+                const categoryInfo = allCategories.get(value);
+                return categoryInfo?.name || value;
+              }}
+            />
+            <Bar dataKey="income" name="income" fill="hsl(142.1 76.2% 36.3%)" radius={[4, 4, 0, 0]} stackId="income" />
+            {categoryEntries.map(([categoryId, { color }]) => (
+              <Bar 
+                key={categoryId} 
+                dataKey={categoryId} 
+                name={categoryId}
+                fill={color} 
+                stackId="expenses"
+                radius={[2, 2, 0, 0]}
+              />
+            ))}
           </BarChart>
         </ResponsiveContainer>
       </CardContent>
@@ -232,8 +273,8 @@ export default function Dashboard() {
     queryKey: ["/api/stats"],
   });
 
-  const { data: monthlySummary, isLoading: monthlyLoading } = useQuery<MonthlySummary[]>({
-    queryKey: ["/api/stats/monthly"],
+  const { data: monthlySummary, isLoading: monthlyLoading } = useQuery<MonthlyCategoryExpenses[]>({
+    queryKey: ["/api/stats/monthly-category"],
   });
 
   const { data: entitySummary, isLoading: entityLoading } = useQuery<EntitySummary[]>({

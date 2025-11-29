@@ -17,6 +17,7 @@ import {
   type TransactionWithEntity,
   type DashboardStats,
   type MonthlySummary,
+  type MonthlyCategoryExpenses,
   type EntitySummary,
   type Category,
   type InsertCategory,
@@ -80,6 +81,7 @@ export interface IStorage {
 
   // Budgets
   getBudgets(year: number, month: number): Promise<BudgetWithDetails[]>;
+  getBudgetsForYear(year: number): Promise<BudgetWithDetails[]>;
   getBudget(id: string): Promise<Budget | undefined>;
   createBudget(budget: InsertBudget): Promise<Budget>;
   updateBudget(id: string, budget: InsertBudget): Promise<Budget | undefined>;
@@ -89,6 +91,7 @@ export interface IStorage {
   // Stats
   getDashboardStats(): Promise<DashboardStats>;
   getMonthlySummary(): Promise<MonthlySummary[]>;
+  getMonthlyCategoryExpenses(): Promise<MonthlyCategoryExpenses[]>;
   getEntitySummary(): Promise<EntitySummary[]>;
   getCategorySummary(): Promise<CategorySummary[]>;
   getCategorySpendingForMonth(year: number, month: number): Promise<Map<string, number>>;
@@ -597,6 +600,54 @@ export class DatabaseStorage implements IStorage {
       .sort((a, b) => a.month.localeCompare(b.month));
   }
 
+  async getMonthlyCategoryExpenses(): Promise<MonthlyCategoryExpenses[]> {
+    const allTransactions = await db.select().from(transactions);
+    const allCategories = await db.select().from(categories);
+    const categoryMap = new Map(allCategories.map(c => [c.id, c]));
+
+    const monthlyData = new Map<string, {
+      income: number;
+      categoryExpenses: Map<string, number>;
+    }>();
+
+    for (const tx of allTransactions) {
+      const date = this.parseDate(tx.date);
+      if (!date) continue;
+
+      const monthKey = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+      const existing = monthlyData.get(monthKey) || { 
+        income: 0, 
+        categoryExpenses: new Map<string, number>() 
+      };
+
+      if (tx.amount > 0) {
+        existing.income += tx.amount;
+      } else {
+        const categoryId = tx.categoryId || "uncategorized";
+        const currentExpense = existing.categoryExpenses.get(categoryId) || 0;
+        existing.categoryExpenses.set(categoryId, currentExpense + Math.abs(tx.amount));
+      }
+
+      monthlyData.set(monthKey, existing);
+    }
+
+    return Array.from(monthlyData.entries())
+      .map(([month, data]) => ({
+        month,
+        income: data.income,
+        categories: Array.from(data.categoryExpenses.entries()).map(([categoryId, expenses]) => {
+          const category = categoryMap.get(categoryId);
+          return {
+            categoryId,
+            categoryName: category?.name || "Sem categoria",
+            categoryColor: category?.color || "#71717a",
+            expenses,
+          };
+        }),
+      }))
+      .sort((a, b) => a.month.localeCompare(b.month));
+  }
+
   async getEntitySummary(): Promise<EntitySummary[]> {
     const allTransactions = await db.select().from(transactions);
     const allEntities = await db.select().from(entities);
@@ -691,6 +742,52 @@ export class DatabaseStorage implements IStorage {
     return allBudgets.map(budget => {
       const category = categoryMap.get(budget.categoryId);
       const spent = spending.get(budget.categoryId) || 0;
+      const remaining = budget.amount - spent;
+      const percentage = budget.amount > 0 ? (spent / budget.amount) * 100 : 0;
+
+      return {
+        id: budget.id,
+        categoryId: budget.categoryId,
+        categoryName: category?.name || "Sem Categoria",
+        categoryColor: category?.color || "#71717a",
+        categoryIcon: category?.icon || "folder",
+        year: budget.year,
+        month: budget.month,
+        amount: budget.amount,
+        spent,
+        remaining,
+        percentage: Math.min(percentage, 100),
+      };
+    });
+  }
+
+  async getBudgetsForYear(year: number): Promise<BudgetWithDetails[]> {
+    const allBudgets = await db
+      .select()
+      .from(budgets)
+      .where(eq(budgets.year, year));
+
+    const allCategories = await db.select().from(categories);
+    const categoryMap = new Map(allCategories.map(c => [c.id, c]));
+
+    const allTransactions = await db.select().from(transactions);
+    const monthlySpending = new Map<number, Map<string, number>>();
+
+    for (const tx of allTransactions) {
+      if (!tx.categoryId || tx.amount >= 0) continue;
+      const date = this.parseDate(tx.date);
+      if (!date || date.getFullYear() !== year) continue;
+      const month = date.getMonth() + 1;
+      if (!monthlySpending.has(month)) {
+        monthlySpending.set(month, new Map());
+      }
+      const existing = monthlySpending.get(month)!.get(tx.categoryId) || 0;
+      monthlySpending.get(month)!.set(tx.categoryId, existing + Math.abs(tx.amount));
+    }
+
+    return allBudgets.map(budget => {
+      const category = categoryMap.get(budget.categoryId);
+      const spent = monthlySpending.get(budget.month)?.get(budget.categoryId) || 0;
       const remaining = budget.amount - spent;
       const percentage = budget.amount > 0 ? (spent / budget.amount) * 100 : 0;
 

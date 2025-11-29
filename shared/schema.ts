@@ -188,6 +188,18 @@ export interface CategorySummary {
   count: number;
 }
 
+// Monthly category expenses for stacked bar chart
+export interface MonthlyCategoryExpenses {
+  month: string;
+  income: number;
+  categories: {
+    categoryId: string;
+    categoryName: string;
+    categoryColor: string;
+    expenses: number;
+  }[];
+}
+
 // Monthly budgets table
 export const budgets = pgTable("budgets", {
   id: varchar("id").primaryKey(),
