@@ -1,5 +1,5 @@
 import { randomUUID } from "crypto";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, isNull } from "drizzle-orm";
 import { db } from "./db";
 import {
   entities,
@@ -94,6 +94,9 @@ export interface IStorage {
 
   // Pattern matching
   findEntityByPattern(description: string): Promise<Entity | undefined>;
+  
+  // Re-recognize entities in existing transactions
+  recognizeEntities(): Promise<{ recognized: number; total: number }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -744,6 +747,34 @@ export class DatabaseStorage implements IStorage {
     }
 
     return undefined;
+  }
+
+  // Re-recognize entities in existing transactions without entity assignment
+  async recognizeEntities(): Promise<{ recognized: number; total: number }> {
+    // Get all transactions without entity assignment
+    const unassignedTransactions = await db
+      .select()
+      .from(transactions)
+      .where(isNull(transactions.entityId));
+
+    const total = unassignedTransactions.length;
+    let recognized = 0;
+
+    for (const transaction of unassignedTransactions) {
+      const matchedEntity = await this.findEntityByPattern(transaction.description);
+      if (matchedEntity) {
+        await db
+          .update(transactions)
+          .set({
+            entityId: matchedEntity.id,
+            categoryId: matchedEntity.categoryId || transaction.categoryId,
+          })
+          .where(eq(transactions.id, transaction.id));
+        recognized++;
+      }
+    }
+
+    return { recognized, total };
   }
 }
 
