@@ -209,6 +209,21 @@ export async function registerRoutes(
     }
   });
 
+  // Get calculated account balances (initial + transactions)
+  app.get("/api/accounts/balances", isAuthenticated, canView, async (_req, res) => {
+    try {
+      const balanceMap = await storage.getAccountBalances();
+      const balances: Record<string, number> = {};
+      balanceMap.forEach((value, key) => {
+        balances[key] = value;
+      });
+      res.json(balances);
+    } catch (error) {
+      console.error("Error fetching account balances:", error);
+      res.status(500).json({ error: "Failed to fetch account balances" });
+    }
+  });
+
   // Get single account (all roles can view)
   app.get("/api/accounts/:id", isAuthenticated, canView, async (req, res) => {
     try {

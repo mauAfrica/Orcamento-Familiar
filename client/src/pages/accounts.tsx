@@ -61,14 +61,17 @@ function formatCurrency(amount: number, currency: string = "AOA") {
 
 function AccountCard({
   account,
+  calculatedBalance,
   onEdit,
   onDelete,
 }: {
   account: Account;
+  calculatedBalance?: number;
   onEdit: (account: Account) => void;
   onDelete: (account: Account) => void;
 }) {
   const IconComponent = account.type === "bancário" ? Building : Banknote;
+  const displayBalance = calculatedBalance !== undefined ? calculatedBalance : account.balance;
 
   return (
     <Card className="hover-elevate" data-testid={`card-account-${account.id}`}>
@@ -95,8 +98,8 @@ function AccountCard({
                   {account.description}
                 </p>
               )}
-              <p className="text-lg font-semibold tabular-nums mt-2" data-testid={`text-account-balance-${account.id}`}>
-                {formatCurrency(account.balance, account.currency)}
+              <p className={`text-lg font-semibold tabular-nums mt-2 ${displayBalance < 0 ? "text-destructive" : ""}`} data-testid={`text-account-balance-${account.id}`}>
+                {formatCurrency(displayBalance, account.currency)}
               </p>
             </div>
           </div>
@@ -293,12 +296,17 @@ export default function Accounts() {
     queryKey: ["/api/accounts"],
   });
 
+  const { data: balances } = useQuery<Record<string, number>>({
+    queryKey: ["/api/accounts/balances"],
+  });
+
   const createMutation = useMutation({
     mutationFn: async (data: InsertAccount) => {
       return apiRequest("POST", "/api/accounts", data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/accounts"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/accounts/balances"] });
       setDialogOpen(false);
       setSelectedAccount(null);
       toast({
@@ -321,6 +329,7 @@ export default function Accounts() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/accounts"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/accounts/balances"] });
       queryClient.invalidateQueries({ queryKey: ["/api/transactions"] });
       setDialogOpen(false);
       setSelectedAccount(null);
@@ -344,6 +353,7 @@ export default function Accounts() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/accounts"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/accounts/balances"] });
       queryClient.invalidateQueries({ queryKey: ["/api/transactions"] });
       setDeleteDialogOpen(false);
       setSelectedAccount(null);
@@ -394,7 +404,10 @@ export default function Accounts() {
     a.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const totalBalance = accounts?.reduce((sum, acc) => sum + acc.balance, 0) || 0;
+  const totalBalance = accounts?.reduce((sum, acc) => {
+    const calculatedBalance = balances?.[acc.id] ?? acc.balance;
+    return sum + calculatedBalance;
+  }, 0) || 0;
 
   return (
     <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-6">
@@ -459,6 +472,7 @@ export default function Accounts() {
             <AccountCard
               key={account.id}
               account={account}
+              calculatedBalance={balances?.[account.id]}
               onEdit={handleEdit}
               onDelete={handleDelete}
             />

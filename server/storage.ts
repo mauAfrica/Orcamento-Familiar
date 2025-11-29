@@ -58,6 +58,7 @@ export interface IStorage {
   updateAccount(id: string, account: InsertAccount): Promise<Account | undefined>;
   deleteAccount(id: string): Promise<boolean>;
   initializeDefaultAccounts(): Promise<void>;
+  getAccountBalances(): Promise<Map<string, number>>;
 
   // Entities
   getEntities(): Promise<EntityWithCategory[]>;
@@ -298,6 +299,27 @@ export class DatabaseStorage implements IStorage {
         await this.createAccount(acc);
       }
     }
+  }
+
+  async getAccountBalances(): Promise<Map<string, number>> {
+    const allAccounts = await db.select().from(accounts);
+    const allTransactions = await db.select().from(transactions);
+    
+    const balanceMap = new Map<string, number>();
+    
+    for (const account of allAccounts) {
+      let balance = account.balance || 0;
+      
+      for (const tx of allTransactions) {
+        if (tx.accountId === account.id) {
+          balance += tx.amount;
+        }
+      }
+      
+      balanceMap.set(account.id, balance);
+    }
+    
+    return balanceMap;
   }
 
   // Entities

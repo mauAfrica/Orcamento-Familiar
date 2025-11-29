@@ -254,6 +254,7 @@ export default function UploadPage() {
     onSuccess: (data: ImportResult) => {
       queryClient.invalidateQueries({ queryKey: ["/api/transactions"] });
       queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/accounts/balances"] });
       setImportResult(data);
       setStep("success");
       

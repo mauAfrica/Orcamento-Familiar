@@ -609,6 +609,7 @@ export default function Transactions() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/transactions"] });
       queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/accounts/balances"] });
       setDialogOpen(false);
       setSelectedTransaction(null);
       toast({
@@ -632,6 +633,7 @@ export default function Transactions() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/transactions"] });
       queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/accounts/balances"] });
       setDialogOpen(false);
       setSelectedTransaction(null);
       toast({
@@ -655,6 +657,7 @@ export default function Transactions() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/transactions"] });
       queryClient.invalidateQueries({ queryKey: ["/api/stats"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/accounts/balances"] });
       setDeleteDialogOpen(false);
       setSelectedTransaction(null);
       toast({
