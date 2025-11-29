@@ -22,6 +22,11 @@ Preferred communication style: Simple, everyday language.
 - **Category System**: Added expense categories with default Portuguese categories (Casa, Alimentação, Transportes, Saúde, Lazer, Educação, Serviços, Compras, Outros)
 - **Monthly Budgets**: Implemented budget tracking per category with progress bars, warnings at 80%, and alerts when exceeded
 - **Report Export**: Added PDF and Excel export functionality for transactions and budgets with date filtering
+- **Dynamic Account Balances**: Account balances are now calculated from transactions (initial + income - expenses) with a "Recalculate Balances" button to manually refresh
+- **Dashboard Category Chart**: Monthly expenses chart now shows stacked bars with different colors per category using `/api/stats/monthly-category` endpoint
+- **Reports "All Months" Option**: Added "Todos os meses" option in the month selector for viewing transactions/budgets across the entire year
+- **Grouped Reports by Category**: Reports page shows transactions grouped by category with totals (income/expenses) per category
+- **Efficient Budget Fetching**: Added `/api/budgets/year/:year` endpoint for fetching all budgets for a year in a single request
 
 ## System Architecture
 
