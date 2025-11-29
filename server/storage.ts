@@ -25,6 +25,7 @@ import {
   type Budget,
   type InsertBudget,
   type BudgetWithDetails,
+  type BulkImportResult,
   type User,
   type UpsertUser,
   type UpdateUser,
@@ -71,7 +72,8 @@ export interface IStorage {
   createTransaction(transaction: InsertTransaction): Promise<Transaction>;
   updateTransaction(id: string, transaction: Partial<InsertTransaction>): Promise<Transaction | undefined>;
   deleteTransaction(id: string): Promise<boolean>;
-  createTransactionsBulk(transactions: InsertTransaction[]): Promise<Transaction[]>;
+  createTransactionsBulk(transactions: InsertTransaction[]): Promise<BulkImportResult>;
+  checkTransactionExists(accountId: string, date: string, documentNumber: string | null, operationNumber: string | null): Promise<boolean>;
   assignEntityToTransaction(transactionId: string, entityId: string): Promise<Transaction | undefined>;
   assignCategoryToTransaction(transactionId: string, categoryId: string): Promise<Transaction | undefined>;
 
@@ -397,11 +399,57 @@ export class DatabaseStorage implements IStorage {
     return result.length > 0;
   }
 
-  async createTransactionsBulk(insertTransactions: InsertTransaction[]): Promise<Transaction[]> {
+  async checkTransactionExists(
+    accountId: string,
+    date: string,
+    documentNumber: string | null,
+    operationNumber: string | null
+  ): Promise<boolean> {
+    // Only check for duplicates if we have document/operation numbers
+    if (!documentNumber && !operationNumber) {
+      return false;
+    }
+
+    const existing = await db
+      .select({ id: transactions.id })
+      .from(transactions)
+      .where(
+        and(
+          eq(transactions.accountId, accountId),
+          eq(transactions.date, date),
+          documentNumber ? eq(transactions.documentNumber, documentNumber) : undefined,
+          operationNumber ? eq(transactions.operationNumber, operationNumber) : undefined
+        )
+      )
+      .limit(1);
+
+    return existing.length > 0;
+  }
+
+  async createTransactionsBulk(insertTransactions: InsertTransaction[]): Promise<BulkImportResult> {
     const created: Transaction[] = [];
+    let skipped = 0;
+    let recognized = 0;
 
     for (const insertTx of insertTransactions) {
+      // Check for duplicates if we have document/operation numbers and an account
+      if (insertTx.accountId && (insertTx.documentNumber || insertTx.operationNumber)) {
+        const exists = await this.checkTransactionExists(
+          insertTx.accountId,
+          insertTx.date,
+          insertTx.documentNumber || null,
+          insertTx.operationNumber || null
+        );
+        if (exists) {
+          skipped++;
+          continue;
+        }
+      }
+
       const matchedEntity = await this.findEntityByPattern(insertTx.description);
+      if (matchedEntity) {
+        recognized++;
+      }
 
       const id = randomUUID();
       const resolvedEntityId = matchedEntity?.id ?? insertTx.entityId ?? null;
@@ -420,13 +468,20 @@ export class DatabaseStorage implements IStorage {
           categoryId: resolvedCategoryId,
           accountId: insertTx.accountId || null,
           currency: insertTx.currency || "AOA",
+          documentNumber: insertTx.documentNumber || null,
+          operationNumber: insertTx.operationNumber || null,
         })
         .returning();
 
       created.push(transaction);
     }
 
-    return created;
+    return {
+      imported: created.length,
+      skipped,
+      recognized,
+      transactions: created,
+    };
   }
 
   async assignEntityToTransaction(transactionId: string, entityId: string): Promise<Transaction | undefined> {

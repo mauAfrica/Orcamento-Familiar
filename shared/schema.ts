@@ -125,9 +125,20 @@ export const csvRowSchema = z.object({
   date: z.string(),
   description: z.string(),
   amount: z.number(),
+  documentNumber: z.string().optional(),
+  operationNumber: z.string().optional(),
+  accountId: z.string().optional(),
 });
 
 export type CSVRow = z.infer<typeof csvRowSchema>;
+
+// Bulk import result
+export interface BulkImportResult {
+  imported: number;
+  skipped: number;
+  recognized: number;
+  transactions: Transaction[];
+}
 
 // Transaction with entity, category, and account info for frontend
 export type TransactionWithEntity = Transaction & {
