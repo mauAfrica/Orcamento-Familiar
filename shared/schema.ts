@@ -89,17 +89,32 @@ export type InsertEntity = z.infer<typeof insertEntitySchema>;
 export type Entity = typeof entities.$inferSelect;
 
 // Transactions table (bank movements)
-export const transactions = pgTable("transactions", {
-  id: varchar("id").primaryKey(),
-  date: text("date").notNull(),
-  description: text("description").notNull(),
-  amount: real("amount").notNull(),
-  entityId: varchar("entity_id"),
-  originalDescription: text("original_description").notNull(),
-  categoryId: varchar("category_id"),
-  accountId: varchar("account_id"),
-  currency: text("currency").notNull().default("AOA"),
-});
+export const transactions = pgTable(
+  "transactions",
+  {
+    id: varchar("id").primaryKey(),
+    date: text("date").notNull(),
+    description: text("description").notNull(),
+    amount: real("amount").notNull(),
+    entityId: varchar("entity_id"),
+    originalDescription: text("original_description").notNull(),
+    categoryId: varchar("category_id"),
+    accountId: varchar("account_id"),
+    currency: text("currency").notNull().default("AOA"),
+    // Bank statement identification fields for deduplication
+    documentNumber: text("document_number"),
+    operationNumber: text("operation_number"),
+  },
+  (table) => [
+    // Unique index to prevent duplicate imports from bank statements
+    index("idx_transaction_dedup").on(
+      table.accountId,
+      table.date,
+      table.documentNumber,
+      table.operationNumber
+    ),
+  ],
+);
 
 export const insertTransactionSchema = createInsertSchema(transactions).omit({ id: true });
 export type InsertTransaction = z.infer<typeof insertTransactionSchema>;
