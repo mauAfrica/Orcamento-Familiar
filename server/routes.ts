@@ -466,6 +466,8 @@ export async function registerRoutes(
             }),
             accountId: z.string().optional(),
             currency: z.string().optional(),
+            documentNumber: z.string().optional(),
+            operationNumber: z.string().optional(),
           })
         ),
       });
@@ -496,16 +498,19 @@ export async function registerRoutes(
         entityId: null,
         categoryId: null,
         accountId: t.accountId || null,
-        currency: t.currency || "EUR",
+        currency: t.currency || "AOA",
+        documentNumber: t.documentNumber?.trim() || null,
+        operationNumber: t.operationNumber?.trim() || null,
       }));
 
-      const created = await storage.createTransactionsBulk(insertTransactions);
-      const recognizedCount = created.filter((t) => t.entityId).length;
+      const result = await storage.createTransactionsBulk(insertTransactions);
+      const invalidCount = validation.data.transactions.length - validTransactions.length;
 
       res.status(201).json({
-        imported: created.length,
-        recognized: recognizedCount,
-        skipped: validation.data.transactions.length - validTransactions.length,
+        imported: result.imported,
+        recognized: result.recognized,
+        skipped: result.skipped + invalidCount,
+        duplicates: result.skipped,
       });
     } catch (error) {
       console.error("Error bulk importing transactions:", error);
