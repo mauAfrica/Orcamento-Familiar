@@ -47,6 +47,7 @@ import {
   GraduationCap,
   Wrench,
   ShoppingBag,
+  RefreshCw,
 } from "lucide-react";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -411,6 +412,27 @@ export default function Entities() {
     },
   });
 
+  const recognizeMutation = useMutation({
+    mutationFn: async () => {
+      const response = await apiRequest("POST", "/api/entities/recognize");
+      return response.json();
+    },
+    onSuccess: (data: { recognized: number; total: number; message: string }) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/transactions"] });
+      toast({
+        title: "Reconhecimento concluído",
+        description: data.message,
+      });
+    },
+    onError: () => {
+      toast({
+        title: "Erro",
+        description: "Não foi possível executar o reconhecimento automático.",
+        variant: "destructive",
+      });
+    },
+  });
+
   const handleCreate = () => {
     setSelectedEntity(null);
     setDialogOpen(true);
@@ -455,10 +477,21 @@ export default function Entities() {
             Gerencie credores e devedores com padrões de reconhecimento automático
           </p>
         </div>
-        <Button onClick={handleCreate} data-testid="button-new-entity">
-          <Plus className="h-4 w-4 mr-2" />
-          Nova Entidade
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            onClick={() => recognizeMutation.mutate()}
+            disabled={recognizeMutation.isPending}
+            data-testid="button-recognize-entities"
+          >
+            <RefreshCw className={`h-4 w-4 mr-2 ${recognizeMutation.isPending ? "animate-spin" : ""}`} />
+            {recognizeMutation.isPending ? "A reconhecer..." : "Reconhecer Entidades"}
+          </Button>
+          <Button onClick={handleCreate} data-testid="button-new-entity">
+            <Plus className="h-4 w-4 mr-2" />
+            Nova Entidade
+          </Button>
+        </div>
       </div>
 
       <div className="relative max-w-sm">
