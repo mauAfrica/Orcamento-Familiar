@@ -146,7 +146,7 @@ function AccountDialog({
   const [type, setType] = useState<string>(account?.type || "bancário");
   const [currency, setCurrency] = useState(account?.currency || "AOA");
   const [description, setDescription] = useState(account?.description || "");
-  const [balance, setBalance] = useState(account?.balance?.toString() || "0");
+  const [initialBalance, setInitialBalance] = useState(account?.initialBalance?.toString() || "0");
 
   const isEditing = !!account;
 
@@ -156,7 +156,7 @@ function AccountDialog({
       setType(account?.type || "bancário");
       setCurrency(account?.currency || "AOA");
       setDescription(account?.description || "");
-      setBalance(account?.balance?.toString() || "0");
+      setInitialBalance(account?.initialBalance?.toString() || "0");
     }
   }, [open, account]);
 
@@ -165,7 +165,7 @@ function AccountDialog({
     setType("bancário");
     setCurrency("AOA");
     setDescription("");
-    setBalance("0");
+    setInitialBalance("0");
   };
 
   const handleSave = () => {
@@ -175,7 +175,8 @@ function AccountDialog({
         type: type as "bancário" | "numerário",
         currency,
         description: description.trim() || null,
-        balance: parseFloat(balance) || 0,
+        initialBalance: parseFloat(initialBalance) || 0,
+        balance: parseFloat(initialBalance) || 0,
       });
     }
   };
@@ -248,15 +249,15 @@ function AccountDialog({
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="balance">Saldo Inicial</Label>
+            <Label htmlFor="initialBalance">Saldo Inicial</Label>
             <Input
-              id="balance"
+              id="initialBalance"
               type="number"
               step="0.01"
-              value={balance}
-              onChange={(e) => setBalance(e.target.value)}
+              value={initialBalance}
+              onChange={(e) => setInitialBalance(e.target.value)}
               placeholder="0.00"
-              data-testid="input-account-balance"
+              data-testid="input-account-initial-balance"
             />
           </div>
 
@@ -377,11 +378,15 @@ export default function Accounts() {
   const handleRecalculateBalances = async () => {
     setIsRecalculating(true);
     try {
+      const response = await apiRequest("POST", "/api/accounts/recalculate");
+      const result = await response.json();
+      
+      await queryClient.invalidateQueries({ queryKey: ["/api/accounts"] });
       await queryClient.invalidateQueries({ queryKey: ["/api/accounts/balances"] });
-      await queryClient.refetchQueries({ queryKey: ["/api/accounts/balances"] });
+      
       toast({
-        title: "Saldos atualizados",
-        description: "Os saldos foram recalculados com sucesso.",
+        title: "Saldos recalculados",
+        description: result.message || `${result.updated} contas atualizadas.`,
       });
     } catch (error) {
       toast({

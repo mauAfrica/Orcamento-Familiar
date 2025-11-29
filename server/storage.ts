@@ -60,6 +60,7 @@ export interface IStorage {
   deleteAccount(id: string): Promise<boolean>;
   initializeDefaultAccounts(): Promise<void>;
   getAccountBalances(): Promise<Map<string, number>>;
+  recalculateAndUpdateBalances(): Promise<{ updated: number; balances: Map<string, number> }>;
 
   // Entities
   getEntities(): Promise<EntityWithCategory[]>;
@@ -311,7 +312,7 @@ export class DatabaseStorage implements IStorage {
     const balanceMap = new Map<string, number>();
     
     for (const account of allAccounts) {
-      let balance = account.balance || 0;
+      let balance = account.initialBalance || 0;
       
       for (const tx of allTransactions) {
         if (tx.accountId === account.id) {
@@ -323,6 +324,36 @@ export class DatabaseStorage implements IStorage {
     }
     
     return balanceMap;
+  }
+
+  async recalculateAndUpdateBalances(): Promise<{ updated: number; balances: Map<string, number> }> {
+    const allAccounts = await db.select().from(accounts);
+    const allTransactions = await db.select().from(transactions);
+    
+    const balanceMap = new Map<string, number>();
+    let updated = 0;
+    
+    for (const account of allAccounts) {
+      const initialBalance = account.initialBalance || 0;
+      let transactionSum = 0;
+      
+      for (const tx of allTransactions) {
+        if (tx.accountId === account.id) {
+          transactionSum += tx.amount;
+        }
+      }
+      
+      const totalBalance = initialBalance + transactionSum;
+      balanceMap.set(account.id, totalBalance);
+      
+      await db
+        .update(accounts)
+        .set({ balance: totalBalance })
+        .where(eq(accounts.id, account.id));
+      updated++;
+    }
+    
+    return { updated, balances: balanceMap };
   }
 
   // Entities

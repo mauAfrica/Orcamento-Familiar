@@ -224,6 +224,25 @@ export async function registerRoutes(
     }
   });
 
+  // Force recalculate and update all account balances in database
+  app.post("/api/accounts/recalculate", isAuthenticated, canEdit, async (_req, res) => {
+    try {
+      const result = await storage.recalculateAndUpdateBalances();
+      const balances: Record<string, number> = {};
+      result.balances.forEach((value, key) => {
+        balances[key] = value;
+      });
+      res.json({ 
+        updated: result.updated, 
+        balances,
+        message: `Saldos de ${result.updated} contas recalculados com sucesso` 
+      });
+    } catch (error) {
+      console.error("Error recalculating account balances:", error);
+      res.status(500).json({ error: "Failed to recalculate account balances" });
+    }
+  });
+
   // Get single account (all roles can view)
   app.get("/api/accounts/:id", isAuthenticated, canView, async (req, res) => {
     try {

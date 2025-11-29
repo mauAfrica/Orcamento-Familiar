@@ -68,6 +68,7 @@ export const accounts = pgTable("accounts", {
   type: text("type").notNull().$type<AccountType>(),
   currency: text("currency").notNull().default("AOA"),
   description: text("description"),
+  initialBalance: real("initial_balance").notNull().default(0),
   balance: real("balance").notNull().default(0),
 });
 

@@ -49,6 +49,7 @@ import {
   Building,
   UserPlus,
   FolderPlus,
+  Tag,
 } from "lucide-react";
 import { formatCurrency, formatDate } from "@/lib/format";
 import { queryClient, apiRequest } from "@/lib/queryClient";
@@ -82,6 +83,19 @@ function TransactionRow({
           <Badge variant={transaction.entity.type === "credor" ? "default" : "secondary"}>
             {transaction.entity.name}
           </Badge>
+        ) : (
+          <span className="text-muted-foreground text-sm">-</span>
+        )}
+      </TableCell>
+      <TableCell data-testid={`text-category-${transaction.id}`}>
+        {transaction.category ? (
+          <div className="flex items-center gap-1">
+            <div 
+              className="w-2 h-2 rounded-full shrink-0" 
+              style={{ backgroundColor: transaction.category.color }}
+            />
+            <span className="text-sm truncate max-w-[100px]">{transaction.category.name}</span>
+          </div>
         ) : (
           <span className="text-muted-foreground text-sm">-</span>
         )}
@@ -857,6 +871,7 @@ export default function Transactions() {
                     <TableHead className="w-[100px]">Data</TableHead>
                     <TableHead>Descrição</TableHead>
                     <TableHead className="w-[140px]">Entidade</TableHead>
+                    <TableHead className="w-[120px]">Categoria</TableHead>
                     <TableHead className="w-[120px]">Conta</TableHead>
                     <TableHead className="w-[70px] text-center">Moeda</TableHead>
                     <TableHead className="w-[120px] text-right">Valor</TableHead>
