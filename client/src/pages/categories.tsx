@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -148,10 +148,18 @@ function CategoryDialog({
 
   const isEditing = !!category;
 
+  useEffect(() => {
+    if (open) {
+      setName(category?.name || "");
+      setIcon(category?.icon || "folder");
+      setColor(category?.color || "#6366f1");
+    }
+  }, [open, category]);
+
   const resetForm = () => {
-    setName(category?.name || "");
-    setIcon(category?.icon || "folder");
-    setColor(category?.color || "#6366f1");
+    setName("");
+    setIcon("folder");
+    setColor("#6366f1");
   };
 
   const handleSave = () => {

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -210,9 +210,16 @@ function BudgetDialog({
 
   const isEditing = !!budget;
 
+  useEffect(() => {
+    if (open) {
+      setCategoryId(budget?.categoryId || "");
+      setAmount(budget?.amount?.toString() || "");
+    }
+  }, [open, budget]);
+
   const resetForm = () => {
-    setCategoryId(budget?.categoryId || "");
-    setAmount(budget?.amount?.toString() || "");
+    setCategoryId("");
+    setAmount("");
   };
 
   const handleSave = () => {

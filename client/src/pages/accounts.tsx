@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -146,12 +146,22 @@ function AccountDialog({
 
   const isEditing = !!account;
 
+  useEffect(() => {
+    if (open) {
+      setName(account?.name || "");
+      setType(account?.type || "bancário");
+      setCurrency(account?.currency || "AOA");
+      setDescription(account?.description || "");
+      setBalance(account?.balance?.toString() || "0");
+    }
+  }, [open, account]);
+
   const resetForm = () => {
-    setName(account?.name || "");
-    setType(account?.type || "bancário");
-    setCurrency(account?.currency || "AOA");
-    setDescription(account?.description || "");
-    setBalance(account?.balance?.toString() || "0");
+    setName("");
+    setType("bancário");
+    setCurrency("AOA");
+    setDescription("");
+    setBalance("0");
   };
 
   const handleSave = () => {

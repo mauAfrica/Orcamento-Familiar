@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -163,12 +163,22 @@ function EntityDialog({
 
   const isEditing = !!entity;
 
+  useEffect(() => {
+    if (open) {
+      setName(entity?.name || "");
+      setType(entity?.type || "credor");
+      setPatterns(entity?.patterns || []);
+      setPatternInput("");
+      setCategoryId(entity?.categoryId || undefined);
+    }
+  }, [open, entity]);
+
   const resetForm = () => {
-    setName(entity?.name || "");
-    setType(entity?.type || "credor");
-    setPatterns(entity?.patterns || []);
+    setName("");
+    setType("credor");
+    setPatterns([]);
     setPatternInput("");
-    setCategoryId(entity?.categoryId || undefined);
+    setCategoryId(undefined);
   };
 
   const handleAddPattern = () => {
