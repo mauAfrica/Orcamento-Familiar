@@ -391,7 +391,7 @@ export default function UploadPage() {
                       <SelectValue placeholder="Selecione..." />
                     </SelectTrigger>
                     <SelectContent>
-                      {preview.headers.map((header) => (
+                      {preview.headers.filter(h => h && h.trim()).map((header) => (
                         <SelectItem key={header} value={header}>
                           {header}
                         </SelectItem>
@@ -410,7 +410,7 @@ export default function UploadPage() {
                       <SelectValue placeholder="Selecione..." />
                     </SelectTrigger>
                     <SelectContent>
-                      {preview.headers.map((header) => (
+                      {preview.headers.filter(h => h && h.trim()).map((header) => (
                         <SelectItem key={header} value={header}>
                           {header}
                         </SelectItem>
@@ -429,7 +429,7 @@ export default function UploadPage() {
                       <SelectValue placeholder="Selecione..." />
                     </SelectTrigger>
                     <SelectContent>
-                      {preview.headers.map((header) => (
+                      {preview.headers.filter(h => h && h.trim()).map((header) => (
                         <SelectItem key={header} value={header}>
                           {header}
                         </SelectItem>
@@ -488,7 +488,7 @@ export default function UploadPage() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="none">Não mapeado</SelectItem>
-                      {preview.headers.map((header) => (
+                      {preview.headers.filter(h => h && h.trim()).map((header) => (
                         <SelectItem key={header} value={header}>
                           {header}
                         </SelectItem>
@@ -508,7 +508,7 @@ export default function UploadPage() {
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="none">Não mapeado</SelectItem>
-                      {preview.headers.map((header) => (
+                      {preview.headers.filter(h => h && h.trim()).map((header) => (
                         <SelectItem key={header} value={header}>
                           {header}
                         </SelectItem>

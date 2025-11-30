@@ -1,6 +1,42 @@
 import { randomUUID } from "crypto";
 import { eq, desc, and, isNull } from "drizzle-orm";
 import { db } from "./db";
+
+// Normalize any date format to DD/MM/YYYY (Portuguese standard)
+function normalizeDate(dateString: string): string {
+  if (!dateString) return dateString;
+  
+  // Try ISO format (YYYY-MM-DD)
+  const isoMatch = dateString.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (isoMatch) {
+    const [, year, month, day] = isoMatch;
+    return `${day.padStart(2, "0")}/${month.padStart(2, "0")}/${year}`;
+  }
+  
+  // Try DD-MM-YYYY format
+  const dashMatch = dateString.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
+  if (dashMatch) {
+    const [, day, month, year] = dashMatch;
+    return `${day.padStart(2, "0")}/${month.padStart(2, "0")}/${year}`;
+  }
+  
+  // Try DD.MM.YYYY format
+  const dotMatch = dateString.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  if (dotMatch) {
+    const [, day, month, year] = dotMatch;
+    return `${day.padStart(2, "0")}/${month.padStart(2, "0")}/${year}`;
+  }
+  
+  // Already DD/MM/YYYY or unrecognized - return with proper padding
+  const slashMatch = dateString.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (slashMatch) {
+    const [, day, month, year] = slashMatch;
+    return `${day.padStart(2, "0")}/${month.padStart(2, "0")}/${year}`;
+  }
+  
+  return dateString;
+}
+
 import {
   entities,
   transactions,
@@ -451,15 +487,24 @@ export class DatabaseStorage implements IStorage {
     const id = randomUUID();
     const [transaction] = await db
       .insert(transactions)
-      .values({ ...insertTransaction, id })
+      .values({ 
+        ...insertTransaction, 
+        id,
+        date: normalizeDate(insertTransaction.date),
+      })
       .returning();
     return transaction;
   }
 
   async updateTransaction(id: string, updateData: Partial<InsertTransaction>): Promise<Transaction | undefined> {
+    // Normalize date if provided
+    const normalizedData = updateData.date 
+      ? { ...updateData, date: normalizeDate(updateData.date) }
+      : updateData;
+    
     const [transaction] = await db
       .update(transactions)
-      .set(updateData)
+      .set(normalizedData)
       .where(eq(transactions.id, id))
       .returning();
     return transaction || undefined;
@@ -503,11 +548,14 @@ export class DatabaseStorage implements IStorage {
     let recognized = 0;
 
     for (const insertTx of insertTransactions) {
+      // Normalize the date before processing
+      const normalizedDate = normalizeDate(insertTx.date);
+      
       // Check for duplicates if we have document/operation numbers and an account
       if (insertTx.accountId && (insertTx.documentNumber || insertTx.operationNumber)) {
         const exists = await this.checkTransactionExists(
           insertTx.accountId,
-          insertTx.date,
+          normalizedDate,
           insertTx.documentNumber || null,
           insertTx.operationNumber || null
         );
@@ -531,7 +579,7 @@ export class DatabaseStorage implements IStorage {
         .insert(transactions)
         .values({
           id,
-          date: insertTx.date,
+          date: normalizedDate,
           description: insertTx.description,
           amount: insertTx.amount,
           originalDescription: insertTx.originalDescription,

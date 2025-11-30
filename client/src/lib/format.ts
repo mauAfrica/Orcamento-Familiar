@@ -10,10 +10,35 @@ export function formatCurrency(value: number, currency: string = "AOA"): string 
 
 // Format date in Portuguese format (DD/MM/YYYY)
 export function formatDate(dateString: string): string {
-  const date = new Date(dateString);
+  if (!dateString) return "";
+  
+  let date: Date | null = null;
+  
+  // Try DD/MM/YYYY format first (European/Portuguese)
+  const ddmmyyyyMatch = dateString.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (ddmmyyyyMatch) {
+    const [, day, month, year] = ddmmyyyyMatch;
+    date = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
+  }
+  
+  // Try YYYY-MM-DD format (ISO)
+  if (!date) {
+    const isoMatch = dateString.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (isoMatch) {
+      const [, year, month, day] = isoMatch;
+      date = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
+    }
+  }
+  
+  // Fallback to standard parsing
+  if (!date) {
+    date = new Date(dateString);
+  }
+  
   if (isNaN(date.getTime())) {
     return dateString;
   }
+  
   return new Intl.DateTimeFormat("pt-PT", {
     day: "2-digit",
     month: "2-digit",
