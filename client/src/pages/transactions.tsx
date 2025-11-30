@@ -75,7 +75,7 @@ function TransactionRow({
       <TableCell className="font-medium whitespace-nowrap" data-testid={`text-date-${transaction.id}`}>
         {formatDate(transaction.date)}
       </TableCell>
-      <TableCell className="max-w-[250px] truncate" data-testid={`text-description-${transaction.id}`}>
+      <TableCell className="max-w-[400px] truncate" data-testid={`text-description-${transaction.id}`}>
         {transaction.description}
       </TableCell>
       <TableCell data-testid={`text-entity-${transaction.id}`}>
