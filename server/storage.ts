@@ -461,7 +461,7 @@ export class DatabaseStorage implements IStorage {
 
   // Transactions
   async getTransactions(): Promise<TransactionWithEntity[]> {
-    const allTransactions = await db.select().from(transactions).orderBy(desc(transactions.date));
+    const allTransactions = await db.select().from(transactions);
     const allEntities = await db.select().from(entities);
     const allCategories = await db.select().from(categories);
     const allAccounts = await db.select().from(accounts);
@@ -470,7 +470,25 @@ export class DatabaseStorage implements IStorage {
     const categoryMap = new Map(allCategories.map(c => [c.id, c]));
     const accountMap = new Map(allAccounts.map(a => [a.id, a]));
 
-    return allTransactions.map(tx => ({
+    // Convert DD/MM/YYYY to sortable Date for proper chronological sorting
+    const parseDbDate = (dateStr: string): Date => {
+      if (!dateStr) return new Date(0);
+      const match = dateStr.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      if (match) {
+        const [, day, month, year] = match;
+        return new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
+      }
+      return new Date(dateStr);
+    };
+
+    // Sort transactions by date descending (most recent first)
+    const sortedTransactions = [...allTransactions].sort((a, b) => {
+      const dateA = parseDbDate(a.date);
+      const dateB = parseDbDate(b.date);
+      return dateB.getTime() - dateA.getTime();
+    });
+
+    return sortedTransactions.map(tx => ({
       ...tx,
       entity: tx.entityId ? entityMap.get(tx.entityId) || null : null,
       category: tx.categoryId ? categoryMap.get(tx.categoryId) || null : null,

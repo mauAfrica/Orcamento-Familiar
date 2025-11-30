@@ -51,7 +51,7 @@ import {
   FolderPlus,
   Tag,
 } from "lucide-react";
-import { formatCurrency, formatDate } from "@/lib/format";
+import { formatCurrency, formatDate, toIsoDate, fromIsoDate } from "@/lib/format";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import type { TransactionWithEntity, Entity, Account, Category, InsertEntity, InsertCategory } from "@shared/schema";
@@ -195,7 +195,8 @@ function TransactionDialog({
   useEffect(() => {
     if (open) {
       if (transaction) {
-        setDate(transaction.date || "");
+        // Convert DD/MM/YYYY to ISO for HTML date input
+        setDate(toIsoDate(transaction.date) || "");
         setDescription(transaction.description || "");
         setAmount(transaction.amount?.toString() || "");
         setEntityId(transaction.entityId || "");
@@ -225,7 +226,8 @@ function TransactionDialog({
   const handleSave = () => {
     if (date && description.trim() && amount) {
       onSave({
-        date,
+        // Convert ISO date to DD/MM/YYYY for storage
+        date: fromIsoDate(date),
         description: description.trim(),
         amount: parseFloat(amount),
         entityId: entityId || null,

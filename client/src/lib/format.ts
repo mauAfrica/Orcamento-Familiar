@@ -165,3 +165,45 @@ export function parseDate(value: string): string {
   
   return value;
 }
+
+// Convert DD/MM/YYYY to YYYY-MM-DD for HTML date input
+export function toIsoDate(dateString: string): string {
+  if (!dateString) return "";
+  
+  // Already ISO format
+  const isoMatch = dateString.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (isoMatch) {
+    const [, year, month, day] = isoMatch;
+    return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+  }
+  
+  // DD/MM/YYYY format - convert to ISO
+  const ddmmyyyyMatch = dateString.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (ddmmyyyyMatch) {
+    const [, day, month, year] = ddmmyyyyMatch;
+    return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+  }
+  
+  return dateString;
+}
+
+// Convert YYYY-MM-DD to DD/MM/YYYY for storage
+export function fromIsoDate(dateString: string): string {
+  if (!dateString) return "";
+  
+  // ISO format - convert to DD/MM/YYYY
+  const isoMatch = dateString.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (isoMatch) {
+    const [, year, month, day] = isoMatch;
+    return `${day.padStart(2, "0")}/${month.padStart(2, "0")}/${year}`;
+  }
+  
+  // Already DD/MM/YYYY format
+  const ddmmyyyyMatch = dateString.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (ddmmyyyyMatch) {
+    const [, day, month, year] = ddmmyyyyMatch;
+    return `${day.padStart(2, "0")}/${month.padStart(2, "0")}/${year}`;
+  }
+  
+  return dateString;
+}
