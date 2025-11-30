@@ -48,19 +48,86 @@ export function parseAmount(value: string): number {
   return parseFloat(cleaned) || 0;
 }
 
-// Parse date from various CSV formats
+// Date format options for CSV import
+export type DateFormatType = 
+  | "DD/MM/YYYY"   // 31/12/2024 - European/Portuguese
+  | "MM/DD/YYYY"   // 12/31/2024 - US
+  | "YYYY-MM-DD"   // 2024-12-31 - ISO
+  | "DD-MM-YYYY"   // 31-12-2024 - European with dash
+  | "DD.MM.YYYY";  // 31.12.2024 - European with dot
+
+export const DATE_FORMAT_OPTIONS: { value: DateFormatType; label: string; example: string }[] = [
+  { value: "DD/MM/YYYY", label: "Dia/Mês/Ano", example: "31/12/2024" },
+  { value: "MM/DD/YYYY", label: "Mês/Dia/Ano", example: "12/31/2024" },
+  { value: "YYYY-MM-DD", label: "Ano-Mês-Dia (ISO)", example: "2024-12-31" },
+  { value: "DD-MM-YYYY", label: "Dia-Mês-Ano", example: "31-12-2024" },
+  { value: "DD.MM.YYYY", label: "Dia.Mês.Ano", example: "31.12.2024" },
+];
+
+// Parse date from CSV based on specified format, outputs DD/MM/YYYY for storage
+export function parseDateWithFormat(value: string, sourceFormat: DateFormatType): string {
+  const trimmed = value.trim();
+  let day: string, month: string, year: string;
+
+  switch (sourceFormat) {
+    case "DD/MM/YYYY": {
+      const match = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      if (match) {
+        [, day, month, year] = match;
+      } else return trimmed;
+      break;
+    }
+    case "MM/DD/YYYY": {
+      const match = trimmed.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+      if (match) {
+        [, month, day, year] = match;
+      } else return trimmed;
+      break;
+    }
+    case "YYYY-MM-DD": {
+      const match = trimmed.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+      if (match) {
+        [, year, month, day] = match;
+      } else return trimmed;
+      break;
+    }
+    case "DD-MM-YYYY": {
+      const match = trimmed.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
+      if (match) {
+        [, day, month, year] = match;
+      } else return trimmed;
+      break;
+    }
+    case "DD.MM.YYYY": {
+      const match = trimmed.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+      if (match) {
+        [, day, month, year] = match;
+      } else return trimmed;
+      break;
+    }
+    default:
+      return trimmed;
+  }
+
+  // Return in DD/MM/YYYY format for storage (standard Portuguese format)
+  return `${day!.padStart(2, "0")}/${month!.padStart(2, "0")}/${year!}`;
+}
+
+// Parse date from various CSV formats (legacy - auto-detect)
 export function parseDate(value: string): string {
   // Try DD/MM/YYYY format
   const ddmmyyyy = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/;
   const match = value.match(ddmmyyyy);
   if (match) {
     const [, day, month, year] = match;
-    return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+    return `${day.padStart(2, "0")}/${month.padStart(2, "0")}/${year}`;
   }
   
   // Try YYYY-MM-DD format
-  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) {
-    return value;
+  const isoMatch = value.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (isoMatch) {
+    const [, year, month, day] = isoMatch;
+    return `${day.padStart(2, "0")}/${month.padStart(2, "0")}/${year}`;
   }
   
   // Try DD-MM-YYYY format
@@ -68,7 +135,7 @@ export function parseDate(value: string): string {
   const matchDash = value.match(ddmmyyyyDash);
   if (matchDash) {
     const [, day, month, year] = matchDash;
-    return `${year}-${month.padStart(2, "0")}-${day.padStart(2, "0")}`;
+    return `${day.padStart(2, "0")}/${month.padStart(2, "0")}/${year}`;
   }
   
   return value;

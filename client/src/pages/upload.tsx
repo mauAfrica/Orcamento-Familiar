@@ -20,7 +20,7 @@ import {
 } from "@/components/ui/select";
 import { Label } from "@/components/ui/label";
 import { Upload, FileSpreadsheet, Check, AlertCircle, ArrowRight, Building, AlertTriangle } from "lucide-react";
-import { formatCurrency, formatDate, parseAmount, parseDate } from "@/lib/format";
+import { formatCurrency, formatDate, parseAmount, parseDateWithFormat, DATE_FORMAT_OPTIONS, type DateFormatType } from "@/lib/format";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useLocation } from "wouter";
@@ -71,6 +71,7 @@ export default function UploadPage() {
   const [selectedAccountId, setSelectedAccountId] = useState<string>("");
   const [importResult, setImportResult] = useState<ImportResult | null>(null);
   const [step, setStep] = useState<"upload" | "mapping" | "account" | "preview" | "success">("upload");
+  const [dateFormat, setDateFormat] = useState<DateFormatType>("DD/MM/YYYY");
   const { toast } = useToast();
 
   const { data: accounts } = useQuery<Account[]>({
@@ -212,7 +213,7 @@ export default function UploadPage() {
     const parsed = allRows
       .filter((row) => row.length > Math.max(dateIndex, descIndex, amountIndex))
       .map((row) => ({
-        date: parseDate(row[dateIndex]),
+        date: parseDateWithFormat(row[dateIndex], dateFormat),
         description: row[descIndex],
         amount: parseAmount(row[amountIndex]),
         documentNumber: docIndex >= 0 ? row[docIndex] : undefined,
@@ -292,6 +293,7 @@ export default function UploadPage() {
     setSelectedAccountId("");
     setImportResult(null);
     setStep("upload");
+    setDateFormat("DD/MM/YYYY");
   };
 
   const selectedAccount = accounts?.find((a) => a.id === selectedAccountId);
@@ -434,6 +436,36 @@ export default function UploadPage() {
                       ))}
                     </SelectContent>
                   </Select>
+                </div>
+              </div>
+            </div>
+
+            {/* Date format selection */}
+            <div>
+              <h4 className="text-sm font-medium mb-3">Formato da Data</h4>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="date-format">Formato usado no ficheiro CSV *</Label>
+                  <Select
+                    value={dateFormat}
+                    onValueChange={(v) => setDateFormat(v as DateFormatType)}
+                  >
+                    <SelectTrigger data-testid="select-date-format">
+                      <SelectValue placeholder="Selecione o formato..." />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {DATE_FORMAT_OPTIONS.map((option) => (
+                        <SelectItem key={option.value} value={option.value}>
+                          {option.label} ({option.example})
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="flex items-end pb-2">
+                  <p className="text-sm text-muted-foreground">
+                    As datas serão convertidas para o formato Dia/Mês/Ano (DD/MM/AAAA)
+                  </p>
                 </div>
               </div>
             </div>
