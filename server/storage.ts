@@ -584,17 +584,37 @@ export class DatabaseStorage implements IStorage {
   // Stats
   async getDashboardStats(): Promise<DashboardStats> {
     const allTransactions = await db.select().from(transactions);
+    const allAccounts = await db.select().from(accounts);
 
     let totalIncome = 0;
     let totalExpenses = 0;
     let recognizedCount = 0;
     let unrecognizedCount = 0;
 
+    // Group transactions by currency (using account's currency)
+    const accountCurrencyMap = new Map<string, string>();
+    for (const acc of allAccounts) {
+      accountCurrencyMap.set(acc.id, acc.currency || "AOA");
+    }
+
+    const currencyStats = new Map<string, { income: number; expenses: number }>();
+
     for (const tx of allTransactions) {
+      // Get currency from transaction or account
+      const currency = tx.currency || accountCurrencyMap.get(tx.accountId || "") || "AOA";
+      
+      if (!currencyStats.has(currency)) {
+        currencyStats.set(currency, { income: 0, expenses: 0 });
+      }
+      
+      const stats = currencyStats.get(currency)!;
+      
       if (tx.amount > 0) {
         totalIncome += tx.amount;
+        stats.income += tx.amount;
       } else {
         totalExpenses += tx.amount;
+        stats.expenses += tx.amount;
       }
 
       if (tx.entityId) {
@@ -604,6 +624,14 @@ export class DatabaseStorage implements IStorage {
       }
     }
 
+    // Build balances by currency array
+    const balancesByCurrency = Array.from(currencyStats.entries()).map(([currency, stats]) => ({
+      currency,
+      income: stats.income,
+      expenses: stats.expenses,
+      balance: stats.income + stats.expenses,
+    }));
+
     return {
       totalIncome,
       totalExpenses,
@@ -611,6 +639,7 @@ export class DatabaseStorage implements IStorage {
       transactionCount: allTransactions.length,
       recognizedCount,
       unrecognizedCount,
+      balancesByCurrency,
     };
   }
 

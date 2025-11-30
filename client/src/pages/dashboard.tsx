@@ -3,7 +3,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { TrendingUp, TrendingDown, Wallet, ArrowRightLeft, CheckCircle, AlertCircle } from "lucide-react";
 import { formatCurrency, formatMonth } from "@/lib/format";
-import type { DashboardStats, MonthlyCategoryExpenses, EntitySummary } from "@shared/schema";
+import type { DashboardStats, MonthlyCategoryExpenses, EntitySummary, CurrencyBalance } from "@shared/schema";
 import {
   BarChart,
   Bar,
@@ -292,30 +292,13 @@ export default function Dashboard() {
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
         <StatsCard
-          title="Receitas Totais"
-          value={formatCurrency(stats?.totalIncome || 0)}
-          subtitle={`${stats?.transactionCount || 0} movimentos`}
-          icon={TrendingUp}
-          trend="up"
+          title="Movimentos"
+          value={String(stats?.transactionCount || 0)}
+          subtitle={`${stats?.recognizedCount || 0} reconhecidos`}
+          icon={ArrowRightLeft}
+          trend="neutral"
           isLoading={statsLoading}
         />
-        <StatsCard
-          title="Despesas Totais"
-          value={formatCurrency(Math.abs(stats?.totalExpenses || 0))}
-          icon={TrendingDown}
-          trend="down"
-          isLoading={statsLoading}
-        />
-        <StatsCard
-          title="Saldo Atual"
-          value={formatCurrency(stats?.balance || 0)}
-          icon={Wallet}
-          trend={(stats?.balance || 0) >= 0 ? "up" : "down"}
-          isLoading={statsLoading}
-        />
-      </div>
-
-      <div className="grid gap-4 md:grid-cols-2">
         <StatsCard
           title="Movimentos Reconhecidos"
           value={String(stats?.recognizedCount || 0)}
@@ -333,6 +316,42 @@ export default function Dashboard() {
           isLoading={statsLoading}
         />
       </div>
+
+      {/* Balances by Currency */}
+      {stats?.balancesByCurrency && stats.balancesByCurrency.length > 0 && (
+        <div className="space-y-4">
+          <h2 className="text-lg font-semibold">Saldos por Moeda</h2>
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {stats.balancesByCurrency.map((currBalance: CurrencyBalance) => (
+              <Card key={currBalance.currency} className="hover-elevate">
+                <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0 pb-2">
+                  <CardTitle className="text-sm font-medium text-muted-foreground">
+                    {currBalance.currency}
+                  </CardTitle>
+                  <Wallet className={`h-4 w-4 ${currBalance.balance >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`} />
+                </CardHeader>
+                <CardContent className="space-y-2">
+                  <div className={`text-2xl font-semibold tabular-nums ${currBalance.balance >= 0 ? "text-green-600 dark:text-green-400" : "text-red-600 dark:text-red-400"}`} data-testid={`text-balance-${currBalance.currency}`}>
+                    {formatCurrency(currBalance.balance, currBalance.currency)}
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">Receitas:</span>
+                    <span className="text-green-600 dark:text-green-400 tabular-nums">
+                      {formatCurrency(currBalance.income, currBalance.currency)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-muted-foreground">Despesas:</span>
+                    <span className="text-red-600 dark:text-red-400 tabular-nums">
+                      {formatCurrency(Math.abs(currBalance.expenses), currBalance.currency)}
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-2">
         <MonthlyChart data={monthlySummary} isLoading={monthlyLoading} />

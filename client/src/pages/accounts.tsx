@@ -432,10 +432,18 @@ export default function Accounts() {
     a.name.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
-  const totalBalance = accounts?.reduce((sum, acc) => {
-    const calculatedBalance = balances?.[acc.id] ?? acc.balance;
-    return sum + calculatedBalance;
-  }, 0) || 0;
+  // Group balances by currency
+  const balancesByCurrency = accounts?.reduce((acc, account) => {
+    const calculatedBalance = balances?.[account.id] ?? account.balance;
+    const currency = account.currency || "AOA";
+    if (!acc[currency]) {
+      acc[currency] = 0;
+    }
+    acc[currency] += calculatedBalance;
+    return acc;
+  }, {} as Record<string, number>) || {};
+
+  const currenciesWithBalances = Object.entries(balancesByCurrency);
 
   return (
     <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-6">
@@ -458,15 +466,23 @@ export default function Accounts() {
         <Card>
           <CardContent className="p-4">
             <div className="flex items-center justify-between gap-4 flex-wrap">
-              <div className="flex items-center gap-3">
-                <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-primary/10">
-                  <Wallet className="h-5 w-5 text-primary" />
+              <div className="flex items-center gap-6 flex-wrap">
+                <div className="flex items-center gap-3">
+                  <div className="flex items-center justify-center w-10 h-10 rounded-lg bg-primary/10">
+                    <Wallet className="h-5 w-5 text-primary" />
+                  </div>
+                  <div>
+                    <p className="text-sm text-muted-foreground">Saldos Totais</p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-sm text-muted-foreground">Saldo Total</p>
-                  <p className="text-2xl font-bold tabular-nums" data-testid="text-total-balance">
-                    {formatCurrency(totalBalance)}
-                  </p>
+                <div className="flex items-center gap-4 flex-wrap">
+                  {currenciesWithBalances.map(([currency, balance]) => (
+                    <div key={currency} className="text-center" data-testid={`text-total-balance-${currency}`}>
+                      <p className={`text-xl font-bold tabular-nums ${balance < 0 ? "text-destructive" : ""}`}>
+                        {formatCurrency(balance, currency)}
+                      </p>
+                    </div>
+                  ))}
                 </div>
               </div>
               <div className="flex items-center gap-4">

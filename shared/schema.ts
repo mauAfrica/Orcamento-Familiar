@@ -153,6 +153,14 @@ export type EntityWithCategory = Entity & {
   category?: Category | null;
 };
 
+// Currency balance for multi-currency support
+export interface CurrencyBalance {
+  currency: string;
+  income: number;
+  expenses: number;
+  balance: number;
+}
+
 // Dashboard stats
 export interface DashboardStats {
   totalIncome: number;
@@ -161,6 +169,7 @@ export interface DashboardStats {
   transactionCount: number;
   recognizedCount: number;
   unrecognizedCount: number;
+  balancesByCurrency: CurrencyBalance[];
 }
 
 // Monthly summary for charts
