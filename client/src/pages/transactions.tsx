@@ -781,7 +781,7 @@ export default function Transactions() {
   });
 
   return (
-    <div className="p-6 md:p-8 max-w-7xl mx-auto space-y-6">
+    <div className="p-2 md:p-4 space-y-4">
       <div className="flex items-center justify-between gap-4 flex-wrap">
         <div>
           <h1 className="text-3xl font-semibold" data-testid="text-page-title">Movimentos</h1>
