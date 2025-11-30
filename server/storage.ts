@@ -257,6 +257,7 @@ export class DatabaseStorage implements IStorage {
 
   async createAccount(insertAccount: InsertAccount): Promise<Account> {
     const id = randomUUID();
+    const initialBal = insertAccount.initialBalance ?? insertAccount.balance ?? 0;
     const [account] = await db
       .insert(accounts)
       .values({
@@ -265,13 +266,23 @@ export class DatabaseStorage implements IStorage {
         type: insertAccount.type as "bancário" | "numerário",
         currency: insertAccount.currency || "AOA",
         description: insertAccount.description || null,
-        balance: insertAccount.balance || 0,
+        initialBalance: initialBal,
+        balance: initialBal,
       })
       .returning();
     return account;
   }
 
   async updateAccount(id: string, insertAccount: InsertAccount): Promise<Account | undefined> {
+    const initialBal = insertAccount.initialBalance ?? insertAccount.balance ?? 0;
+    
+    // Calculate the new balance based on new initialBalance + transactions
+    const allTransactions = await db.select().from(transactions).where(eq(transactions.accountId, id));
+    let calculatedBalance = initialBal;
+    for (const tx of allTransactions) {
+      calculatedBalance += tx.amount;
+    }
+    
     const [account] = await db
       .update(accounts)
       .set({
@@ -279,7 +290,8 @@ export class DatabaseStorage implements IStorage {
         type: insertAccount.type as "bancário" | "numerário",
         currency: insertAccount.currency || "AOA",
         description: insertAccount.description || null,
-        balance: insertAccount.balance || 0,
+        initialBalance: initialBal,
+        balance: calculatedBalance,
       })
       .where(eq(accounts.id, id))
       .returning();
