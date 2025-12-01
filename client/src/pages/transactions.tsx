@@ -908,6 +908,27 @@ export default function Transactions() {
     return matchesSearch && matchesEntity && matchesAccount && matchesCategory && matchesCurrency && matchesYear && matchesMonth;
   });
 
+  // Calculate summary by currency for filtered transactions
+  const filteredSummary = filteredTransactions?.reduce((acc, tx) => {
+    const currency = tx.currency || "AOA";
+    if (!acc[currency]) {
+      acc[currency] = { income: 0, expenses: 0, count: 0 };
+    }
+    if (tx.amount > 0) {
+      acc[currency].income += tx.amount;
+    } else {
+      acc[currency].expenses += tx.amount;
+    }
+    acc[currency].count += 1;
+    return acc;
+  }, {} as Record<string, { income: number; expenses: number; count: number }>);
+
+  const summaryByCurrency = Object.entries(filteredSummary || {}).map(([currency, data]) => ({
+    currency,
+    ...data,
+    balance: data.income + data.expenses,
+  })).sort((a, b) => a.currency.localeCompare(b.currency));
+
   return (
     <div className="p-2 md:p-4 space-y-4">
       <div className="flex items-center justify-between gap-4 flex-wrap">
@@ -1030,6 +1051,39 @@ export default function Transactions() {
             </Select>
           </div>
         </CardHeader>
+        
+        {/* Summary section */}
+        {filteredTransactions && filteredTransactions.length > 0 && (
+          <div className="px-6 py-3 border-t border-b bg-muted/30">
+            <div className="flex items-center justify-between flex-wrap gap-4">
+              <div className="flex items-center gap-2">
+                <span className="text-sm text-muted-foreground">Movimentos visualizados:</span>
+                <span className="font-semibold tabular-nums" data-testid="text-transaction-count">
+                  {filteredTransactions.length}
+                </span>
+              </div>
+              <div className="flex items-center gap-6 flex-wrap">
+                {summaryByCurrency.map((summary) => (
+                  <div key={summary.currency} className="flex items-center gap-3 text-sm">
+                    <Badge variant="outline" className="font-mono">
+                      {summary.currency}
+                    </Badge>
+                    <span className="text-emerald-600 dark:text-emerald-400 tabular-nums" data-testid={`text-income-${summary.currency}`}>
+                      +{formatCurrency(summary.income, summary.currency)}
+                    </span>
+                    <span className="text-red-600 dark:text-red-400 tabular-nums" data-testid={`text-expenses-${summary.currency}`}>
+                      {formatCurrency(summary.expenses, summary.currency)}
+                    </span>
+                    <span className={`font-semibold tabular-nums ${summary.balance >= 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`} data-testid={`text-balance-${summary.currency}`}>
+                      = {formatCurrency(summary.balance, summary.currency)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+        
         <CardContent>
           {transactionsLoading ? (
             <div className="space-y-2">
