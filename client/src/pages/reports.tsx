@@ -130,11 +130,12 @@ export default function Reports() {
   const [entityFilter, setEntityFilter] = useState<string>("all");
   const { toast } = useToast();
 
-  const handleCategoryClick = (categoryId: string) => {
+  const handleCategoryClick = (categoryId: string, currency: string) => {
     const params = new URLSearchParams();
     params.set("category", categoryId);
     params.set("year", year.toString());
     params.set("month", month.toString());
+    params.set("currency", currency);
     navigate(`/movimentos?${params.toString()}`);
   };
 
@@ -738,11 +739,11 @@ export default function Reports() {
                             key={group.categoryId} 
                             className="p-4 border rounded-lg cursor-pointer hover-elevate transition-colors"
                             style={{ borderLeftColor: group.categoryColor, borderLeftWidth: "4px" }}
-                            onClick={() => handleCategoryClick(group.categoryId)}
-                            data-testid={`card-category-${group.categoryId}`}
+                            onClick={() => handleCategoryClick(group.categoryId, currencyGroup.currency)}
+                            data-testid={`card-category-${group.categoryId}-${currencyGroup.currency}`}
                             role="button"
                             tabIndex={0}
-                            onKeyDown={(e) => e.key === 'Enter' && handleCategoryClick(group.categoryId)}
+                            onKeyDown={(e) => e.key === 'Enter' && handleCategoryClick(group.categoryId, currencyGroup.currency)}
                           >
                             <div className="flex items-center gap-2 mb-2">
                               <Icon className="h-4 w-4" style={{ color: group.categoryColor }} />

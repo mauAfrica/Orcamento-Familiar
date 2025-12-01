@@ -668,6 +668,7 @@ export default function Transactions() {
   const [filterCategory, setFilterCategory] = useState<string>(() => searchParams.get("category") || "all");
   const [filterYear, setFilterYear] = useState<number | "all">(() => parseYearParam(searchParams.get("year")));
   const [filterMonth, setFilterMonth] = useState<number | "all">(() => parseMonthParam(searchParams.get("month")));
+  const [filterCurrency, setFilterCurrency] = useState<string>(() => searchParams.get("currency") || "all");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState<TransactionWithEntity | null>(null);
@@ -678,10 +679,12 @@ export default function Transactions() {
     const categoryParam = searchParams.get("category");
     const yearParam = searchParams.get("year");
     const monthParam = searchParams.get("month");
+    const currencyParam = searchParams.get("currency");
     
     if (categoryParam) setFilterCategory(categoryParam);
     if (yearParam) setFilterYear(parseYearParam(yearParam));
     if (monthParam) setFilterMonth(parseMonthParam(monthParam));
+    if (currencyParam) setFilterCurrency(currencyParam);
   }, [searchParams]);
 
   const { data: transactions, isLoading: transactionsLoading } = useQuery<TransactionWithEntity[]>({
@@ -861,6 +864,11 @@ export default function Transactions() {
     )
   ).sort((a, b) => b - a);
 
+  // Generate currencies array from transactions
+  const currencies = Array.from(
+    new Set(transactions?.map((tx) => tx.currency || "AOA") || ["AOA"])
+  ).sort();
+
   const filteredTransactions = transactions?.filter((t) => {
     const matchesSearch =
       searchTerm === "" ||
@@ -874,6 +882,9 @@ export default function Transactions() {
     const matchesCategory =
       filterCategory === "all" ||
       (filterCategory === "unassigned" ? !t.categoryId : t.categoryId === filterCategory);
+    const matchesCurrency =
+      filterCurrency === "all" ||
+      (t.currency || "AOA") === filterCurrency;
     
     // Date filters
     let matchesYear = true;
@@ -893,7 +904,7 @@ export default function Transactions() {
       }
     }
     
-    return matchesSearch && matchesEntity && matchesAccount && matchesCategory && matchesYear && matchesMonth;
+    return matchesSearch && matchesEntity && matchesAccount && matchesCategory && matchesCurrency && matchesYear && matchesMonth;
   });
 
   return (
@@ -1003,6 +1014,19 @@ export default function Transactions() {
                 ))}
               </SelectContent>
             </Select>
+            <Select value={filterCurrency} onValueChange={setFilterCurrency}>
+              <SelectTrigger className="w-[100px]" data-testid="select-filter-currency">
+                <SelectValue placeholder="Moeda" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todas</SelectItem>
+                {currencies.map((currency) => (
+                  <SelectItem key={currency} value={currency}>
+                    {currency}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </CardHeader>
         <CardContent>
@@ -1016,11 +1040,11 @@ export default function Transactions() {
             <div className="text-center py-12">
               <ArrowRightLeft className="h-12 w-12 mx-auto text-muted-foreground mb-4 opacity-50" />
               <p className="text-muted-foreground mb-4">
-                {searchTerm || filterEntity !== "all" || filterAccount !== "all" || filterCategory !== "all" || filterYear !== "all" || filterMonth !== "all"
+                {searchTerm || filterEntity !== "all" || filterAccount !== "all" || filterCategory !== "all" || filterYear !== "all" || filterMonth !== "all" || filterCurrency !== "all"
                   ? "Nenhum movimento encontrado com os filtros aplicados"
                   : "Ainda não há movimentos."}
               </p>
-              {!searchTerm && filterEntity === "all" && filterAccount === "all" && filterCategory === "all" && filterYear === "all" && filterMonth === "all" && (
+              {!searchTerm && filterEntity === "all" && filterAccount === "all" && filterCategory === "all" && filterYear === "all" && filterMonth === "all" && filterCurrency === "all" && (
                 <Button onClick={handleCreate}>
                   <Plus className="h-4 w-4 mr-2" />
                   Criar Movimento
