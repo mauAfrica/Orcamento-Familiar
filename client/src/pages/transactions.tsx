@@ -669,6 +669,8 @@ export default function Transactions() {
   const [filterYear, setFilterYear] = useState<number | "all">(() => parseYearParam(searchParams.get("year")));
   const [filterMonth, setFilterMonth] = useState<number | "all">(() => parseMonthParam(searchParams.get("month")));
   const [filterCurrency, setFilterCurrency] = useState<string>(() => searchParams.get("currency") || "all");
+  const [filterAmountFrom, setFilterAmountFrom] = useState<string>("");
+  const [filterAmountTo, setFilterAmountTo] = useState<string>("");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState<TransactionWithEntity | null>(null);
@@ -905,7 +907,18 @@ export default function Transactions() {
       }
     }
     
-    return matchesSearch && matchesEntity && matchesAccount && matchesCategory && matchesCurrency && matchesYear && matchesMonth;
+    // Amount range filter
+    let matchesAmount = true;
+    const amountFrom = filterAmountFrom ? parseFloat(filterAmountFrom) : null;
+    const amountTo = filterAmountTo ? parseFloat(filterAmountTo) : null;
+    if (amountFrom !== null && !isNaN(amountFrom)) {
+      matchesAmount = matchesAmount && t.amount >= amountFrom;
+    }
+    if (amountTo !== null && !isNaN(amountTo)) {
+      matchesAmount = matchesAmount && t.amount <= amountTo;
+    }
+    
+    return matchesSearch && matchesEntity && matchesAccount && matchesCategory && matchesCurrency && matchesYear && matchesMonth && matchesAmount;
   });
 
   // Calculate summary by currency for filtered transactions
@@ -1049,6 +1062,26 @@ export default function Transactions() {
                 ))}
               </SelectContent>
             </Select>
+            <div className="flex items-center gap-1">
+              <span className="text-sm text-muted-foreground whitespace-nowrap">Valor:</span>
+              <Input
+                type="number"
+                placeholder="De"
+                value={filterAmountFrom}
+                onChange={(e) => setFilterAmountFrom(e.target.value)}
+                className="w-[100px] tabular-nums"
+                data-testid="input-filter-amount-from"
+              />
+              <span className="text-muted-foreground">—</span>
+              <Input
+                type="number"
+                placeholder="A"
+                value={filterAmountTo}
+                onChange={(e) => setFilterAmountTo(e.target.value)}
+                className="w-[100px] tabular-nums"
+                data-testid="input-filter-amount-to"
+              />
+            </div>
           </div>
         </CardHeader>
         
@@ -1095,11 +1128,11 @@ export default function Transactions() {
             <div className="text-center py-12">
               <ArrowRightLeft className="h-12 w-12 mx-auto text-muted-foreground mb-4 opacity-50" />
               <p className="text-muted-foreground mb-4">
-                {searchTerm || filterEntity !== "all" || filterAccount !== "all" || filterCategory !== "all" || filterYear !== "all" || filterMonth !== "all" || filterCurrency !== "all"
+                {searchTerm || filterEntity !== "all" || filterAccount !== "all" || filterCategory !== "all" || filterYear !== "all" || filterMonth !== "all" || filterCurrency !== "all" || filterAmountFrom || filterAmountTo
                   ? "Nenhum movimento encontrado com os filtros aplicados"
                   : "Ainda não há movimentos."}
               </p>
-              {!searchTerm && filterEntity === "all" && filterAccount === "all" && filterCategory === "all" && filterYear === "all" && filterMonth === "all" && filterCurrency === "all" && (
+              {!searchTerm && filterEntity === "all" && filterAccount === "all" && filterCategory === "all" && filterYear === "all" && filterMonth === "all" && filterCurrency === "all" && !filterAmountFrom && !filterAmountTo && (
                 <Button onClick={handleCreate}>
                   <Plus className="h-4 w-4 mr-2" />
                   Criar Movimento
