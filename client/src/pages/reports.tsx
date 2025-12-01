@@ -121,9 +121,11 @@ function getTransactionDate(dateStr: string): Date | null {
 export default function Reports() {
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
-  const [month, setMonth] = useState<number | "all">(now.getMonth() + 1);
+  const [month, setMonth] = useState<number | "all">("all");
   const [reportType, setReportType] = useState<"transactions" | "budgets">("transactions");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [accountFilter, setAccountFilter] = useState<string>("all");
+  const [entityFilter, setEntityFilter] = useState<string>("all");
   const { toast } = useToast();
 
   const { data: transactions, isLoading: loadingTransactions } = useQuery<TransactionWithEntity[]>({
@@ -154,6 +156,8 @@ export default function Reports() {
     if (date.getFullYear() !== year) return false;
     if (month !== "all" && date.getMonth() + 1 !== month) return false;
     if (categoryFilter !== "all" && tx.categoryId !== categoryFilter) return false;
+    if (accountFilter !== "all" && tx.accountId !== accountFilter) return false;
+    if (entityFilter !== "all" && tx.entityId !== entityFilter) return false;
     return true;
   }) || [];
 
@@ -550,6 +554,42 @@ export default function Reports() {
                     {MONTHS_PT.map((name, idx) => (
                       <SelectItem key={idx} value={(idx + 1).toString()}>
                         {name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="account-filter">Conta</Label>
+                <Select value={accountFilter} onValueChange={setAccountFilter}>
+                  <SelectTrigger data-testid="select-account-filter">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todas as contas</SelectItem>
+                    {accounts?.map((account) => (
+                      <SelectItem key={account.id} value={account.id}>
+                        {account.name} ({account.currency})
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="entity-filter">Entidade</Label>
+                <Select value={entityFilter} onValueChange={setEntityFilter}>
+                  <SelectTrigger data-testid="select-entity-filter">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">Todas as entidades</SelectItem>
+                    {entities?.map((entity) => (
+                      <SelectItem key={entity.id} value={entity.id}>
+                        {entity.name}
                       </SelectItem>
                     ))}
                   </SelectContent>
