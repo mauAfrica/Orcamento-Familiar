@@ -681,10 +681,11 @@ export default function Transactions() {
     const monthParam = searchParams.get("month");
     const currencyParam = searchParams.get("currency");
     
-    if (categoryParam) setFilterCategory(categoryParam);
-    if (yearParam) setFilterYear(parseYearParam(yearParam));
-    if (monthParam) setFilterMonth(parseMonthParam(monthParam));
-    if (currencyParam) setFilterCurrency(currencyParam);
+    // Reset all navigation-related filters when navigating
+    setFilterCategory(categoryParam || "all");
+    setFilterYear(parseYearParam(yearParam));
+    setFilterMonth(parseMonthParam(monthParam));
+    setFilterCurrency(currencyParam || "all");
   }, [searchParams]);
 
   const { data: transactions, isLoading: transactionsLoading } = useQuery<TransactionWithEntity[]>({
