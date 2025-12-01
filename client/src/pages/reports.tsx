@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -120,6 +121,7 @@ function getTransactionDate(dateStr: string): Date | null {
 
 export default function Reports() {
   const now = new Date();
+  const [, navigate] = useLocation();
   const [year, setYear] = useState(now.getFullYear());
   const [month, setMonth] = useState<number | "all">("all");
   const [reportType, setReportType] = useState<"transactions" | "budgets">("transactions");
@@ -127,6 +129,14 @@ export default function Reports() {
   const [accountFilter, setAccountFilter] = useState<string>("all");
   const [entityFilter, setEntityFilter] = useState<string>("all");
   const { toast } = useToast();
+
+  const handleCategoryClick = (categoryId: string) => {
+    const params = new URLSearchParams();
+    params.set("category", categoryId);
+    params.set("year", year.toString());
+    params.set("month", month.toString());
+    navigate(`/movimentos?${params.toString()}`);
+  };
 
   const { data: transactions, isLoading: loadingTransactions } = useQuery<TransactionWithEntity[]>({
     queryKey: ["/api/transactions"],
@@ -726,8 +736,13 @@ export default function Reports() {
                         return (
                           <div 
                             key={group.categoryId} 
-                            className="p-4 border rounded-lg"
+                            className="p-4 border rounded-lg cursor-pointer hover-elevate transition-colors"
                             style={{ borderLeftColor: group.categoryColor, borderLeftWidth: "4px" }}
+                            onClick={() => handleCategoryClick(group.categoryId)}
+                            data-testid={`card-category-${group.categoryId}`}
+                            role="button"
+                            tabIndex={0}
+                            onKeyDown={(e) => e.key === 'Enter' && handleCategoryClick(group.categoryId)}
                           >
                             <div className="flex items-center gap-2 mb-2">
                               <Icon className="h-4 w-4" style={{ color: group.categoryColor }} />
@@ -748,7 +763,7 @@ export default function Reports() {
                               </div>
                             </div>
                             <p className="text-xs text-muted-foreground mt-2">
-                              {group.transactions.length} movimento(s)
+                              {group.transactions.length} movimento(s) - clique para ver
                             </p>
                           </div>
                         );

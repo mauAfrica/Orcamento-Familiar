@@ -1,4 +1,5 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
+import { useLocation, useSearch } from "wouter";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -643,16 +644,45 @@ function getTransactionDate(dateStr: string): Date | null {
 
 export default function Transactions() {
   const now = new Date();
+  const searchString = useSearch();
+  const searchParams = useMemo(() => new URLSearchParams(searchString), [searchString]);
+  
+  // Helper to parse year param safely
+  const parseYearParam = (yearParam: string | null): number | "all" => {
+    if (!yearParam || yearParam === "all") return "all";
+    const parsed = parseInt(yearParam);
+    return isNaN(parsed) ? "all" : parsed;
+  };
+
+  // Helper to parse month param safely
+  const parseMonthParam = (monthParam: string | null): number | "all" => {
+    if (!monthParam || monthParam === "all") return "all";
+    const parsed = parseInt(monthParam);
+    return isNaN(parsed) ? "all" : parsed;
+  };
+  
+  // Initialize filters from URL params or defaults
   const [searchTerm, setSearchTerm] = useState("");
   const [filterEntity, setFilterEntity] = useState<string>("all");
   const [filterAccount, setFilterAccount] = useState<string>("all");
-  const [filterCategory, setFilterCategory] = useState<string>("all");
-  const [filterYear, setFilterYear] = useState<number | "all">("all");
-  const [filterMonth, setFilterMonth] = useState<number | "all">("all");
+  const [filterCategory, setFilterCategory] = useState<string>(() => searchParams.get("category") || "all");
+  const [filterYear, setFilterYear] = useState<number | "all">(() => parseYearParam(searchParams.get("year")));
+  const [filterMonth, setFilterMonth] = useState<number | "all">(() => parseMonthParam(searchParams.get("month")));
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState<TransactionWithEntity | null>(null);
   const { toast } = useToast();
+
+  // Update filters when URL params change
+  useEffect(() => {
+    const categoryParam = searchParams.get("category");
+    const yearParam = searchParams.get("year");
+    const monthParam = searchParams.get("month");
+    
+    if (categoryParam) setFilterCategory(categoryParam);
+    if (yearParam) setFilterYear(parseYearParam(yearParam));
+    if (monthParam) setFilterMonth(parseMonthParam(monthParam));
+  }, [searchParams]);
 
   const { data: transactions, isLoading: transactionsLoading } = useQuery<TransactionWithEntity[]>({
     queryKey: ["/api/transactions"],
