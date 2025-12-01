@@ -30,7 +30,7 @@ import {
   ShoppingBag,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
-import type { TransactionWithEntity, Category, BudgetWithDetails } from "@shared/schema";
+import type { TransactionWithEntity, Category, BudgetWithDetails, Account, Entity } from "@shared/schema";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import * as XLSX from "xlsx";
@@ -148,6 +148,14 @@ export default function Reports() {
 
   const { data: categories = [] } = useQuery<Category[]>({
     queryKey: ["/api/categories"],
+  });
+
+  const { data: accounts = [] } = useQuery<Account[]>({
+    queryKey: ["/api/accounts"],
+  });
+
+  const { data: entities = [] } = useQuery<Entity[]>({
+    queryKey: ["/api/entities"],
   });
 
   const filteredTransactions = transactions?.filter((tx) => {

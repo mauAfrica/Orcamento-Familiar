@@ -50,6 +50,8 @@ import {
   UserPlus,
   FolderPlus,
   Tag,
+  Calendar,
+  Folder,
 } from "lucide-react";
 import { formatCurrency, formatDate, toIsoDate, fromIsoDate } from "@/lib/format";
 import { queryClient, apiRequest } from "@/lib/queryClient";
@@ -606,10 +608,47 @@ function TransactionDialog({
   );
 }
 
+const MONTHS_PT = [
+  "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
+  "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
+];
+
+function getTransactionDate(dateStr: string): Date | null {
+  if (!dateStr) return null;
+  
+  const isoMatch = dateStr.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    const [, year, month, day] = isoMatch;
+    const date = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
+    if (!isNaN(date.getTime())) return date;
+  }
+
+  const ptMatch = dateStr.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+  if (ptMatch) {
+    const [, day, month, year] = ptMatch;
+    const date = new Date(parseInt(year), parseInt(month) - 1, parseInt(day));
+    if (!isNaN(date.getTime())) return date;
+  }
+
+  const shortYearMatch = dateStr.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2})$/);
+  if (shortYearMatch) {
+    const [, day, month, shortYear] = shortYearMatch;
+    const year = parseInt(shortYear) + 2000;
+    const date = new Date(year, parseInt(month) - 1, parseInt(day));
+    if (!isNaN(date.getTime())) return date;
+  }
+
+  return null;
+}
+
 export default function Transactions() {
+  const now = new Date();
   const [searchTerm, setSearchTerm] = useState("");
   const [filterEntity, setFilterEntity] = useState<string>("all");
   const [filterAccount, setFilterAccount] = useState<string>("all");
+  const [filterCategory, setFilterCategory] = useState<string>("all");
+  const [filterYear, setFilterYear] = useState<number | "all">("all");
+  const [filterMonth, setFilterMonth] = useState<number | "all">("all");
   const [dialogOpen, setDialogOpen] = useState(false);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [selectedTransaction, setSelectedTransaction] = useState<TransactionWithEntity | null>(null);
@@ -782,6 +821,16 @@ export default function Transactions() {
     return createCategoryMutation.mutateAsync(data);
   };
 
+  // Generate years array from transactions
+  const years = Array.from(
+    new Set(
+      transactions?.map((tx) => {
+        const date = getTransactionDate(tx.date);
+        return date ? date.getFullYear() : now.getFullYear();
+      }) || [now.getFullYear()]
+    )
+  ).sort((a, b) => b - a);
+
   const filteredTransactions = transactions?.filter((t) => {
     const matchesSearch =
       searchTerm === "" ||
@@ -792,7 +841,29 @@ export default function Transactions() {
     const matchesAccount =
       filterAccount === "all" ||
       (filterAccount === "unassigned" ? !t.accountId : t.accountId === filterAccount);
-    return matchesSearch && matchesEntity && matchesAccount;
+    const matchesCategory =
+      filterCategory === "all" ||
+      (filterCategory === "unassigned" ? !t.categoryId : t.categoryId === filterCategory);
+    
+    // Date filters
+    let matchesYear = true;
+    let matchesMonth = true;
+    if (filterYear !== "all" || filterMonth !== "all") {
+      const date = getTransactionDate(t.date);
+      if (date) {
+        if (filterYear !== "all") {
+          matchesYear = date.getFullYear() === filterYear;
+        }
+        if (filterMonth !== "all") {
+          matchesMonth = date.getMonth() + 1 === filterMonth;
+        }
+      } else {
+        matchesYear = false;
+        matchesMonth = false;
+      }
+    }
+    
+    return matchesSearch && matchesEntity && matchesAccount && matchesCategory && matchesYear && matchesMonth;
   });
 
   return (
@@ -854,6 +925,54 @@ export default function Transactions() {
                 ))}
               </SelectContent>
             </Select>
+            <Select value={filterCategory} onValueChange={setFilterCategory}>
+              <SelectTrigger className="w-[180px]" data-testid="select-filter-category">
+                <Folder className="h-4 w-4 mr-2 text-muted-foreground" />
+                <SelectValue placeholder="Filtrar categoria" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todas Categorias</SelectItem>
+                <SelectItem value="unassigned">Sem Categoria</SelectItem>
+                {categories?.map((cat) => (
+                  <SelectItem key={cat.id} value={cat.id}>
+                    <div className="flex items-center gap-2">
+                      <div 
+                        className="w-3 h-3 rounded-full" 
+                        style={{ backgroundColor: cat.color }}
+                      />
+                      {cat.name}
+                    </div>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={filterYear.toString()} onValueChange={(v) => setFilterYear(v === "all" ? "all" : parseInt(v))}>
+              <SelectTrigger className="w-[120px]" data-testid="select-filter-year">
+                <Calendar className="h-4 w-4 mr-2 text-muted-foreground" />
+                <SelectValue placeholder="Ano" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos Anos</SelectItem>
+                {years.map((y) => (
+                  <SelectItem key={y} value={y.toString()}>
+                    {y}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={filterMonth.toString()} onValueChange={(v) => setFilterMonth(v === "all" ? "all" : parseInt(v))}>
+              <SelectTrigger className="w-[140px]" data-testid="select-filter-month">
+                <SelectValue placeholder="Mês" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos Meses</SelectItem>
+                {MONTHS_PT.map((name, idx) => (
+                  <SelectItem key={idx} value={(idx + 1).toString()}>
+                    {name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </CardHeader>
         <CardContent>
@@ -867,11 +986,11 @@ export default function Transactions() {
             <div className="text-center py-12">
               <ArrowRightLeft className="h-12 w-12 mx-auto text-muted-foreground mb-4 opacity-50" />
               <p className="text-muted-foreground mb-4">
-                {searchTerm || filterEntity !== "all" || filterAccount !== "all"
+                {searchTerm || filterEntity !== "all" || filterAccount !== "all" || filterCategory !== "all" || filterYear !== "all" || filterMonth !== "all"
                   ? "Nenhum movimento encontrado com os filtros aplicados"
                   : "Ainda não há movimentos."}
               </p>
-              {!searchTerm && filterEntity === "all" && filterAccount === "all" && (
+              {!searchTerm && filterEntity === "all" && filterAccount === "all" && filterCategory === "all" && filterYear === "all" && filterMonth === "all" && (
                 <Button onClick={handleCreate}>
                   <Plus className="h-4 w-4 mr-2" />
                   Criar Movimento
