@@ -464,7 +464,20 @@ function TransactionDialog({
                 </Button>
               </div>
             ) : (
-              <Select value={entityId || "none"} onValueChange={(v) => setEntityId(v === "none" ? "" : v)}>
+              <Select 
+                value={entityId || "none"} 
+                onValueChange={(v) => {
+                  const selectedEntityId = v === "none" ? "" : v;
+                  setEntityId(selectedEntityId);
+                  // Auto-assign entity's category if available
+                  if (selectedEntityId) {
+                    const selectedEntity = entities.find(e => e.id === selectedEntityId);
+                    if (selectedEntity?.categoryId) {
+                      setCategoryId(selectedEntity.categoryId);
+                    }
+                  }
+                }}
+              >
                 <SelectTrigger data-testid="select-transaction-entity">
                   <SelectValue placeholder="Selecione entidade (opcional)" />
                 </SelectTrigger>
