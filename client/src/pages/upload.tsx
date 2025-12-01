@@ -47,6 +47,7 @@ interface ParsedTransaction {
   documentNumber?: string;
   operationNumber?: string;
   accountId?: string;
+  currency?: string;
 }
 
 interface ImportResult {
@@ -238,10 +239,15 @@ export default function UploadPage() {
       return;
     }
 
-    // Add account ID to all parsed transactions
+    // Get the selected account's currency
+    const account = accounts?.find((a) => a.id === selectedAccountId);
+    const accountCurrency = account?.currency || "AOA";
+
+    // Add account ID and currency to all parsed transactions
     const transactionsWithAccount = parsedData.map((t) => ({
       ...t,
       accountId: selectedAccountId,
+      currency: accountCurrency,
     }));
     setParsedData(transactionsWithAccount);
     setStep("preview");
