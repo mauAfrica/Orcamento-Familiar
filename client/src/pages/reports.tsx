@@ -62,10 +62,10 @@ const MONTHS_PT = [
   "Dezembro",
 ];
 
-function formatCurrency(value: number): string {
+function formatCurrency(value: number, currency: string = "AOA"): string {
   return new Intl.NumberFormat("pt-AO", {
     style: "currency",
-    currency: "AOA",
+    currency: currency,
   }).format(value);
 }
 
@@ -162,35 +162,76 @@ export default function Reports() {
     return true;
   }) || [];
 
-  const groupedTransactions = filteredTransactions.reduce((acc, tx) => {
-    const categoryId = tx.categoryId || "uncategorized";
-    const categoryName = tx.category?.name || "Sem categoria";
-    const categoryColor = tx.category?.color || "#71717a";
-    
-    if (!acc[categoryId]) {
-      acc[categoryId] = {
-        categoryId,
-        categoryName,
-        categoryColor,
-        transactions: [],
-        totalIncome: 0,
-        totalExpenses: 0,
-      };
-    }
-    
-    acc[categoryId].transactions.push(tx);
-    if (tx.amount > 0) {
-      acc[categoryId].totalIncome += tx.amount;
-    } else {
-      acc[categoryId].totalExpenses += tx.amount;
-    }
-    
-    return acc;
-  }, {} as Record<string, { categoryId: string; categoryName: string; categoryColor: string; transactions: TransactionWithEntity[]; totalIncome: number; totalExpenses: number }>);
+  // Get unique currencies from transactions
+  const currencies = Array.from(new Set(filteredTransactions.map(tx => tx.currency || "AOA"))).sort();
 
-  const groupedArray = Object.values(groupedTransactions).sort((a, b) => 
-    a.categoryName.localeCompare(b.categoryName)
-  );
+  // Type definitions for grouped data
+  type CategoryGroup = {
+    categoryId: string;
+    categoryName: string;
+    categoryColor: string;
+    transactions: TransactionWithEntity[];
+    totalIncome: number;
+    totalExpenses: number;
+  };
+
+  type CurrencyGroup = {
+    currency: string;
+    categories: CategoryGroup[];
+    totalIncome: number;
+    totalExpenses: number;
+    transactionCount: number;
+  };
+
+  // Group transactions by currency first, then by category
+  const groupedByCurrency = currencies.reduce<Record<string, CurrencyGroup>>((acc, currency) => {
+    const currencyTransactions = filteredTransactions.filter(tx => (tx.currency || "AOA") === currency);
+    
+    const groupedByCategory = currencyTransactions.reduce<Record<string, CategoryGroup>>((catAcc, tx) => {
+      const categoryId = tx.categoryId || "uncategorized";
+      const categoryName = tx.category?.name || "Sem categoria";
+      const categoryColor = tx.category?.color || "#71717a";
+      
+      if (!catAcc[categoryId]) {
+        catAcc[categoryId] = {
+          categoryId,
+          categoryName,
+          categoryColor,
+          transactions: [],
+          totalIncome: 0,
+          totalExpenses: 0,
+        };
+      }
+      
+      catAcc[categoryId].transactions.push(tx);
+      if (tx.amount > 0) {
+        catAcc[categoryId].totalIncome += tx.amount;
+      } else {
+        catAcc[categoryId].totalExpenses += tx.amount;
+      }
+      
+      return catAcc;
+    }, {});
+
+    const categoryArray = Object.values(groupedByCategory).sort((a, b) => 
+      a.categoryName.localeCompare(b.categoryName)
+    );
+
+    const totalIncome = currencyTransactions.filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0);
+    const totalExpenses = currencyTransactions.filter(t => t.amount < 0).reduce((s, t) => s + t.amount, 0);
+
+    acc[currency] = {
+      currency,
+      categories: categoryArray,
+      totalIncome,
+      totalExpenses,
+      transactionCount: currencyTransactions.length,
+    };
+
+    return acc;
+  }, {});
+
+  const currencyGroups: CurrencyGroup[] = Object.values(groupedByCurrency);
 
   const periodLabel = month === "all" ? `Todos os meses de ${year}` : `${MONTHS_PT[month as number - 1]} ${year}`;
   const filenameSuffix = month === "all" ? `${year}_todos` : `${year}_${String(month).padStart(2, "0")}`;
@@ -205,54 +246,63 @@ export default function Reports() {
     doc.setTextColor(100);
     doc.text(`Gerado em: ${new Date().toLocaleDateString("pt-PT")}`, 14, 30);
 
-    const totalIncome = filteredTransactions.filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0);
-    const totalExpenses = filteredTransactions.filter(t => t.amount < 0).reduce((s, t) => s + t.amount, 0);
-    const balance = totalIncome + totalExpenses;
+    let yOffset = 45;
 
-    doc.setFontSize(11);
-    doc.setTextColor(0);
-    doc.text(`Receitas: ${formatCurrency(totalIncome)}`, 14, 40);
-    doc.text(`Despesas: ${formatCurrency(totalExpenses)}`, 80, 40);
-    doc.text(`Saldo: ${formatCurrency(balance)}`, 150, 40);
-
-    let yOffset = 55;
-
-    groupedArray.forEach((group) => {
-      if (yOffset > 250) {
+    currencyGroups.forEach((currencyGroup, currencyIndex) => {
+      if (currencyIndex > 0) {
         doc.addPage();
         yOffset = 20;
       }
 
-      doc.setFontSize(12);
+      // Currency header
+      doc.setFontSize(14);
       doc.setTextColor(0);
-      doc.text(`${group.categoryName} (${formatCurrency(group.totalExpenses)})`, 14, yOffset);
-      yOffset += 5;
+      doc.text(`Moeda: ${currencyGroup.currency}`, 14, yOffset);
+      yOffset += 8;
 
-      const tableData = group.transactions.map((tx) => [
-        formatDate(tx.date),
-        tx.description.length > 40 ? tx.description.substring(0, 40) + "..." : tx.description,
-        tx.entity?.name || "-",
-        formatCurrency(tx.amount),
-      ]);
+      doc.setFontSize(11);
+      doc.text(`Receitas: ${formatCurrency(currencyGroup.totalIncome, currencyGroup.currency)}`, 14, yOffset);
+      doc.text(`Despesas: ${formatCurrency(currencyGroup.totalExpenses, currencyGroup.currency)}`, 80, yOffset);
+      doc.text(`Saldo: ${formatCurrency(currencyGroup.totalIncome + currencyGroup.totalExpenses, currencyGroup.currency)}`, 150, yOffset);
+      yOffset += 12;
 
-      autoTable(doc, {
-        startY: yOffset,
-        head: [["Data", "Descrição", "Entidade", "Valor"]],
-        body: tableData,
-        headStyles: { fillColor: [99, 102, 241] },
-        styles: { fontSize: 9 },
-        columnStyles: {
-          0: { cellWidth: 25 },
-          1: { cellWidth: 70 },
-          2: { cellWidth: 40 },
-          3: { cellWidth: 35, halign: "right" },
-        },
-        didDrawPage: (data) => {
-          yOffset = data.cursor?.y || 0;
-        },
+      currencyGroup.categories.forEach((group) => {
+        if (yOffset > 250) {
+          doc.addPage();
+          yOffset = 20;
+        }
+
+        doc.setFontSize(12);
+        doc.setTextColor(0);
+        doc.text(`${group.categoryName} (${formatCurrency(group.totalExpenses, currencyGroup.currency)})`, 14, yOffset);
+        yOffset += 5;
+
+        const tableData = group.transactions.map((tx) => [
+          formatDate(tx.date),
+          tx.description.length > 40 ? tx.description.substring(0, 40) + "..." : tx.description,
+          tx.entity?.name || "-",
+          formatCurrency(tx.amount, currencyGroup.currency),
+        ]);
+
+        autoTable(doc, {
+          startY: yOffset,
+          head: [["Data", "Descrição", "Entidade", "Valor"]],
+          body: tableData,
+          headStyles: { fillColor: [99, 102, 241] },
+          styles: { fontSize: 9 },
+          columnStyles: {
+            0: { cellWidth: 25 },
+            1: { cellWidth: 70 },
+            2: { cellWidth: 40 },
+            3: { cellWidth: 35, halign: "right" },
+          },
+          didDrawPage: (data) => {
+            yOffset = data.cursor?.y || 0;
+          },
+        });
+
+        yOffset = (doc as any).lastAutoTable.finalY + 10;
       });
-
-      yOffset = (doc as any).lastAutoTable.finalY + 10;
     });
 
     doc.save(`movimentos_${filenameSuffix}.pdf`);
@@ -266,44 +316,48 @@ export default function Reports() {
   const exportTransactionsExcel = () => {
     const wb = XLSX.utils.book_new();
 
-    groupedArray.forEach((group) => {
-      const data = group.transactions.map((tx) => ({
-        Data: formatDate(tx.date),
-        Descrição: tx.description,
-        "Descrição Original": tx.originalDescription,
-        Entidade: tx.entity?.name || "",
-        Valor: tx.amount,
+    currencyGroups.forEach((currencyGroup) => {
+      // Add sheets for each category within this currency
+      currencyGroup.categories.forEach((group) => {
+        const data = group.transactions.map((tx) => ({
+          Data: formatDate(tx.date),
+          Descrição: tx.description,
+          "Descrição Original": tx.originalDescription,
+          Entidade: tx.entity?.name || "",
+          Moeda: currencyGroup.currency,
+          Valor: tx.amount,
+        }));
+
+        data.push(
+          { Data: "", Descrição: "", "Descrição Original": "", Entidade: "", Moeda: "", Valor: 0 },
+          { Data: "", Descrição: "Total Receitas", "Descrição Original": "", Entidade: "", Moeda: currencyGroup.currency, Valor: group.totalIncome },
+          { Data: "", Descrição: "Total Despesas", "Descrição Original": "", Entidade: "", Moeda: currencyGroup.currency, Valor: group.totalExpenses },
+          { Data: "", Descrição: "Saldo", "Descrição Original": "", Entidade: "", Moeda: currencyGroup.currency, Valor: group.totalIncome + group.totalExpenses }
+        );
+
+        // Create sheet name with currency prefix
+        const sheetName = `${currencyGroup.currency}_${group.categoryName}`.substring(0, 31);
+        const ws = XLSX.utils.json_to_sheet(data);
+        XLSX.utils.book_append_sheet(wb, ws, sheetName);
+      });
+
+      // Add summary sheet for this currency
+      const summaryData = currencyGroup.categories.map(g => ({
+        Categoria: g.categoryName,
+        Moeda: currencyGroup.currency,
+        Receitas: g.totalIncome,
+        Despesas: g.totalExpenses,
+        Saldo: g.totalIncome + g.totalExpenses,
       }));
 
-      data.push(
-        { Data: "", Descrição: "", "Descrição Original": "", Entidade: "", Valor: 0 },
-        { Data: "", Descrição: "Total Receitas", "Descrição Original": "", Entidade: "", Valor: group.totalIncome },
-        { Data: "", Descrição: "Total Despesas", "Descrição Original": "", Entidade: "", Valor: group.totalExpenses },
-        { Data: "", Descrição: "Saldo", "Descrição Original": "", Entidade: "", Valor: group.totalIncome + group.totalExpenses }
+      summaryData.push(
+        { Categoria: "", Moeda: "", Receitas: 0, Despesas: 0, Saldo: 0 },
+        { Categoria: "TOTAL", Moeda: currencyGroup.currency, Receitas: currencyGroup.totalIncome, Despesas: currencyGroup.totalExpenses, Saldo: currencyGroup.totalIncome + currencyGroup.totalExpenses }
       );
 
-      const sheetName = group.categoryName.substring(0, 31);
-      const ws = XLSX.utils.json_to_sheet(data);
-      XLSX.utils.book_append_sheet(wb, ws, sheetName);
+      const summaryWs = XLSX.utils.json_to_sheet(summaryData);
+      XLSX.utils.book_append_sheet(wb, summaryWs, `Resumo_${currencyGroup.currency}`);
     });
-
-    const totalIncome = filteredTransactions.filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0);
-    const totalExpenses = filteredTransactions.filter(t => t.amount < 0).reduce((s, t) => s + t.amount, 0);
-
-    const summaryData = groupedArray.map(g => ({
-      Categoria: g.categoryName,
-      Receitas: g.totalIncome,
-      Despesas: g.totalExpenses,
-      Saldo: g.totalIncome + g.totalExpenses,
-    }));
-
-    summaryData.push(
-      { Categoria: "", Receitas: 0, Despesas: 0, Saldo: 0 },
-      { Categoria: "TOTAL", Receitas: totalIncome, Despesas: totalExpenses, Saldo: totalIncome + totalExpenses }
-    );
-
-    const summaryWs = XLSX.utils.json_to_sheet(summaryData);
-    XLSX.utils.book_append_sheet(wb, summaryWs, "Resumo");
 
     XLSX.writeFile(wb, `movimentos_${filenameSuffix}.xlsx`);
 
@@ -587,61 +641,73 @@ export default function Reports() {
             </div>
           ) : reportType === "transactions" ? (
             <div className="space-y-6">
-              {groupedArray.length === 0 ? (
+              {currencyGroups.length === 0 ? (
                 <div className="text-center py-8 text-muted-foreground">
                   Sem movimentos neste período
                 </div>
               ) : (
-                <>
-                  <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-                    {groupedArray.map((group) => {
-                      const Icon = iconMap[categories.find(c => c.id === group.categoryId)?.icon || "folder"] || Folder;
-                      return (
-                        <div 
-                          key={group.categoryId} 
-                          className="p-4 border rounded-lg"
-                          style={{ borderLeftColor: group.categoryColor, borderLeftWidth: "4px" }}
-                        >
-                          <div className="flex items-center gap-2 mb-2">
-                            <Icon className="h-4 w-4" style={{ color: group.categoryColor }} />
-                            <span className="font-medium">{group.categoryName}</span>
-                          </div>
-                          <div className="grid grid-cols-2 gap-2 text-sm">
-                            <div>
-                              <span className="text-muted-foreground">Despesas:</span>
-                              <p className="font-semibold tabular-nums text-red-600">
-                                {formatCurrency(group.totalExpenses)}
-                              </p>
-                            </div>
-                            <div>
-                              <span className="text-muted-foreground">Receitas:</span>
-                              <p className="font-semibold tabular-nums text-emerald-600">
-                                {formatCurrency(group.totalIncome)}
-                              </p>
-                            </div>
-                          </div>
-                          <p className="text-xs text-muted-foreground mt-2">
-                            {group.transactions.length} movimento(s)
-                          </p>
-                        </div>
-                      );
-                    })}
-                  </div>
-
-                  <div className="border-t pt-4">
-                    <div className="flex items-center justify-between">
-                      <span className="font-medium">Total Geral:</span>
-                      <div className="flex gap-4">
+                currencyGroups.map((currencyGroup) => (
+                  <div key={currencyGroup.currency} className="space-y-4">
+                    {/* Currency Header */}
+                    <div className="flex items-center justify-between border-b pb-2">
+                      <div className="flex items-center gap-2">
+                        <Badge variant="outline" className="text-base font-semibold">
+                          {currencyGroup.currency}
+                        </Badge>
+                        <span className="text-sm text-muted-foreground">
+                          {currencyGroup.transactionCount} movimento(s)
+                        </span>
+                      </div>
+                      <div className="flex gap-4 text-sm">
                         <span className="text-emerald-600 font-semibold tabular-nums">
-                          Receitas: {formatCurrency(filteredTransactions.filter(t => t.amount > 0).reduce((s, t) => s + t.amount, 0))}
+                          Receitas: {formatCurrency(currencyGroup.totalIncome, currencyGroup.currency)}
                         </span>
                         <span className="text-red-600 font-semibold tabular-nums">
-                          Despesas: {formatCurrency(filteredTransactions.filter(t => t.amount < 0).reduce((s, t) => s + t.amount, 0))}
+                          Despesas: {formatCurrency(currencyGroup.totalExpenses, currencyGroup.currency)}
+                        </span>
+                        <span className="font-semibold tabular-nums">
+                          Saldo: {formatCurrency(currencyGroup.totalIncome + currencyGroup.totalExpenses, currencyGroup.currency)}
                         </span>
                       </div>
                     </div>
+
+                    {/* Categories Grid */}
+                    <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+                      {currencyGroup.categories.map((group) => {
+                        const Icon = iconMap[categories.find(c => c.id === group.categoryId)?.icon || "folder"] || Folder;
+                        return (
+                          <div 
+                            key={group.categoryId} 
+                            className="p-4 border rounded-lg"
+                            style={{ borderLeftColor: group.categoryColor, borderLeftWidth: "4px" }}
+                          >
+                            <div className="flex items-center gap-2 mb-2">
+                              <Icon className="h-4 w-4" style={{ color: group.categoryColor }} />
+                              <span className="font-medium">{group.categoryName}</span>
+                            </div>
+                            <div className="grid grid-cols-2 gap-2 text-sm">
+                              <div>
+                                <span className="text-muted-foreground">Despesas:</span>
+                                <p className="font-semibold tabular-nums text-red-600">
+                                  {formatCurrency(group.totalExpenses, currencyGroup.currency)}
+                                </p>
+                              </div>
+                              <div>
+                                <span className="text-muted-foreground">Receitas:</span>
+                                <p className="font-semibold tabular-nums text-emerald-600">
+                                  {formatCurrency(group.totalIncome, currencyGroup.currency)}
+                                </p>
+                              </div>
+                            </div>
+                            <p className="text-xs text-muted-foreground mt-2">
+                              {group.transactions.length} movimento(s)
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                </>
+                ))
               )}
             </div>
           ) : (
